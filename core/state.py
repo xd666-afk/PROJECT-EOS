@@ -980,6 +980,7 @@ class GameState:
         self.day_index = 0
         self.time_unit = 'day'
         self.monthly_ledger: dict[str, Any] = {}
+        self.chronicle_entries: list[dict[str, Any]] = []
         self.countries: dict[str, CountryState] = {}
         # {country_id: day_index} — a realm taken at its capital leaves the board, and the
         # tombstone is the only record that survives the purge.
@@ -1490,6 +1491,7 @@ class GameState:
             "time_unit": self.time_unit,
             "monthly_ledger": self.monthly_ledger,
             "start_era_index": self.start_era_index,
+            "chronicle_entries": self.chronicle_entries,
             "rules": self.config,
             "countries": {key: value.to_dict() for key, value in self.countries.items()},
             "eliminated": self.eliminated,
@@ -1564,6 +1566,8 @@ class GameState:
         state.day_index = data["day_index"]
         state.time_unit = data.get('time_unit','day')
         state.monthly_ledger = deepcopy(data.get('monthly_ledger',{}))
+        entries = data.get("chronicle_entries")
+        state.chronicle_entries = deepcopy(entries) if isinstance(entries, list) else []
         state.countries = {
             key: CountryState.from_dict(value, state.config)
             for key, value in data["countries"].items()

@@ -11,12 +11,14 @@ import re
 import threading
 import time
 from datetime import datetime, timezone
+from dataclasses import asdict
 from urllib import error, request
 from urllib.parse import parse_qs, urlparse
-from core import monthly
+from core import chronicle, monthly
 import webbrowser
 
 from agents.heuristic import HeuristicAgent
+from agents.historian import HistorianNarrator
 from agents.llm_adapter import (
     BudgetExceeded,
     CallBudget,
@@ -134,10 +136,13 @@ class LiveSession:
         budget: CallBudget | None = None,
         agent_meta: dict | None = None,
         load_path: Path | None = None,
+        historian: HistorianNarrator | None = None,
     ) -> None:
         self.lock = threading.RLock()
         self.scheduler = scheduler
         self.budget = budget or CallBudget()
+        self.historian = historian or HistorianNarrator()
+        self._historian_lock = threading.Lock()
         self.agent_meta = agent_meta or {}
         from core.state import DEFAULT_RULES
 
@@ -838,6 +843,72 @@ class LiveSession:
             result = self.simulation.engine.apply_action(actor, action)
             return {"ok": result.accepted, "result": result.to_dict()}
 
+    @staticmethod
+    def _chronicle_cache(state):
+        return {row["fact_id"]: row for row in state.chronicle_entries
+                if isinstance(row, dict) and isinstance(row.get("fact_id"), str)}
+
+    def chronicle_payload(self, filters: dict, *, page: int = 1) -> dict:
+        if not isinstance(page, int) or page < 1:
+            raise ValueError("页码必须是正整数")
+        with self.lock:
+            state = self.simulation.state
+            cards = chronicle.extract_fact_cards(state)
+            archive = self._chronicle_cache(state)
+            countries = {cid: row.get("name", cid) for cid, row in state.world.polities.items()}
+            countries.update({cid: country.name for cid, country in state.countries.items()})
+            calendar = monthly.calendar(state)
+        matches = chronicle.filter_cards(cards, **filters)
+        page_size = 30
+        pages = max(1, (len(matches) + page_size - 1) // page_size)
+        page = min(page, pages)
+        visible = list(reversed(matches))[(page - 1) * page_size:page * page_size]
+        return {
+            "ok": True, "calendar": calendar, "page": page, "pages": pages, "total": len(matches),
+            "eras": [{"id": key, "label": value["label"]} for key, value in chronicle.ERA_LEXICON["eras"].items()],
+            "countries": countries, "llm_configured": self.historian.settings is not None,
+            "records": [{"fact": asdict(card), "entry": asdict(chronicle.render_saved_entry(card, archive.get(card.fact_id)))}
+                        for card in visible],
+        }
+
+    def export_chronicle(self, filters: dict) -> str:
+        with self.lock:
+            state = self.simulation.state
+            cards = chronicle.filter_cards(chronicle.extract_fact_cards(state), **filters)
+            archive = self._chronicle_cache(state)
+            entries = [chronicle.render_saved_entry(card, archive.get(card.fact_id)) for card in cards]
+            return chronicle.export_chronicle_markdown(entries, state)
+
+    def compile_chronicle(self, fact_id: str) -> dict:
+        # Serialize explicit requests, but never hold the simulation lock during provider I/O.
+        with self._historian_lock:
+            with self.lock:
+                state = self.simulation.state
+                cards = chronicle.extract_fact_cards(state)
+                index = next((i for i, fact in enumerate(cards) if fact.fact_id == fact_id), None)
+                if index is None:
+                    raise ValueError("找不到这条编年史记录")
+                fact = cards[index]
+                archive = self._chronicle_cache(state)
+                entry = chronicle.render_saved_entry(fact, archive.get(fact_id))
+                if entry.source_mode == "llm":
+                    return {"ok": True, "entry": asdict(entry)}
+                previous = next((card for card in reversed(cards[:index]) if card.importance != "minor"), None)
+                previous_summary = "。".join(previous.summary_seed.split("。")[:2]).rstrip("。") + "。" if previous else ""
+                revision = chronicle.fact_revision(fact)
+            entry = self.historian.narrate(fact, previous_summary)
+            with self.lock:
+                if self.simulation.state is not state:
+                    raise ValueError("世界已切换，请重新打开编年史")
+                updated = next((card for card in chronicle.extract_fact_cards(state) if card.fact_id == fact_id), None)
+                if updated is None or chronicle.fact_revision(updated) != revision:
+                    raise ValueError("该记录已有新的事实，请刷新后重试")
+                if entry.source_mode == "llm":
+                    archive[fact_id] = {"fact_id": fact_id, "revision": revision,
+                                        "copy": {key: getattr(entry, key) for key in ("title", "body", "epilogue")}}
+                    state.chronicle_entries = list(archive.values())
+            return {"ok": True, "entry": asdict(entry)}
+
     def situation_payload(self, situation_id: str | None = None) -> dict:
         from core import situations
         from core import monthly
@@ -1078,18 +1149,20 @@ class LiveSession:
 class Handler(BaseHTTPRequestHandler):
     session: LiveSession
 
-    def _send(self, status: int, body: bytes, content_type: str) -> None:
+    def _send(self, status: int, body: bytes, content_type: str, *, filename: str | None = None) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        if filename is not None:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.end_headers()
         self.wfile.write(body)
 
-    def _json(self, payload: dict, status: int = 200) -> None:
-        from core import monthly
-        with self.session.lock:
-            payload=monthly.decorate(payload,self.session.simulation.state)
+    def _json(self, payload: dict, status: int = 200, *, monthly_fields: bool = True) -> None:
+        if monthly_fields:
+            with self.session.lock:
+                payload = monthly.decorate(payload, self.session.simulation.state)
         self._send(
             status,
             json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
@@ -1112,6 +1185,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "terrain texture not found"}, 404)
         elif path == "/api/state":
             self._json(self.session.snapshot())
+        elif path == "/api/chronicle":
+            query = parse_qs(urlparse(self.path).query)
+            filters = {key: query[key][0] for key in ("era", "country_id", "importance") if key in query}
+            try:
+                result = self.session.chronicle_payload(filters, page=int(query.get("page", ["1"])[0]))
+                self._json(result, monthly_fields=False)
+            except ValueError as exc:
+                self._json({"ok": False, "error": str(exc)}, 400, monthly_fields=False)
         elif path == "/api/situations":
             try:
                 situation_id = parse_qs(urlparse(self.path).query).get("id", [None])[0]
@@ -1188,7 +1269,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/control", "/api/action", "/api/agents", "/api/agents/test",
             "/api/agents/budget", "/api/agents/personality", "/api/new_game", "/api/saves",
             "/api/map_preview", "/api/march_preview", "/api/road_preview",
-            "/api/situations",
+            "/api/situations", "/api/chronicle/export", "/api/chronicle/compile",
         }:
             self._json({"error": "not found"}, 404)
             return
@@ -1197,6 +1278,16 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length) or b"{}")
             if not isinstance(payload, dict):
                 raise ValueError("请求必须是 JSON 对象")
+            if self.path == "/api/chronicle/export":
+                filters = {key: payload[key] for key in ("era", "country_id", "importance") if key in payload}
+                markdown = self.session.export_chronicle(filters)
+                self._send(200, markdown.encode("utf-8"), "text/markdown; charset=utf-8",
+                           filename="project-eos-chronicle.md")
+                return
+            if self.path == "/api/chronicle/compile":
+                result = self.session.compile_chronicle(payload.get("fact_id"))
+                self._json(result, monthly_fields=False)
+                return
             if self.path == "/api/situations":
                 result = self.session.change_situation(payload)
             elif self.path == "/api/agents/test":
@@ -1270,6 +1361,7 @@ def main() -> int:
     parser.add_argument("--load", type=Path, help="load a JSON save without overwriting its source")
     parser.add_argument("--open", action="store_true", help="open the dashboard in a browser")
     parser.add_argument("--models", type=Path, help="per-country Mock/LLM JSON configuration")
+    parser.add_argument("--historian-config", type=Path, help="optional historian JSON settings and separate budget")
     parser.add_argument("--api-key-file", type=Path, help="local key file read once into process memory")
     parser.add_argument("--max-calls", type=int, default=None)
     parser.add_argument("--max-cost-usd", type=float, default=None)
@@ -1282,6 +1374,13 @@ def main() -> int:
     budget = CallBudget(args.max_calls, args.max_cost_usd)
     scheduler = None
     agent_meta = {}
+    historian = None
+    if args.historian_config:
+        settings = json.loads(args.historian_config.read_text(encoding="utf-8"))
+        limits = CallBudget(settings.get("max_calls"), settings.get("max_cost_usd"))
+        historian = HistorianNarrator(LLMSettings.from_dict("HISTORIAN", settings), limits)
+    if args.api_key_file and (args.models or historian):
+        load_key_file(args.api_key_file)
     if args.models:
         config_data = json.loads(args.models.read_text(encoding="utf-8"))
         agent_meta = {
@@ -1292,12 +1391,11 @@ def main() -> int:
             }
             for country_id, settings in config_data["countries"].items()
         }
-        if args.api_key_file:
-            load_key_file(args.api_key_file)
         scheduler = AgentScheduler(load_agents(args.models, budget))
 
     session = LiveSession(
-        args.speed, args.days if args.days is not None else round(args.months*365/12), args.paused, scheduler, budget, agent_meta, args.load
+        args.speed, args.days if args.days is not None else round(args.months*365/12), args.paused,
+        scheduler, budget, agent_meta, args.load, historian=historian
     )
     if args.load:
         # Import into a fresh local slot so the menu's Continue/Load controls

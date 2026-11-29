@@ -131,6 +131,21 @@ class LLMSettings:
         return self.base_url.rstrip("/") + "/chat/completions"
 
 
+def post_chat_completion(settings: LLMSettings, payload: dict[str, Any]) -> dict[str, Any]:
+    """Shared transport for country decisions and the read-only historian."""
+    api_key = os.environ.get(settings.api_key_env) or os.environ.get("EOS_API_KEY")
+    if not api_key:
+        raise LLMError("未配置 API 密钥环境变量")
+    req = request.Request(
+        settings.endpoint,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with request.urlopen(req, timeout=settings.timeout_seconds) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
 class OpenAICompatibleAgent(CountryAgent):
     def __init__(self, country_id: str, settings: LLMSettings, budget: CallBudget) -> None:
         self.country_id = country_id
@@ -280,17 +295,7 @@ class OpenAICompatibleAgent(CountryAgent):
         }
 
     def _post(self, observation: dict[str, Any]) -> dict[str, Any]:
-        api_key = os.environ.get(self.settings.api_key_env) or os.environ.get("EOS_API_KEY")
-        if not api_key:
-            raise LLMError("未配置 API 密钥环境变量")
-        req = request.Request(
-            self.settings.endpoint,
-            data=json.dumps(self._decision_request(observation), ensure_ascii=False).encode("utf-8"),
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            method="POST",
-        )
-        with request.urlopen(req, timeout=self.settings.timeout_seconds) as response:
-            return json.loads(response.read().decode("utf-8"))
+        return post_chat_completion(self.settings, self._decision_request(observation))
 
     @staticmethod
     def _parse_response(response: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:

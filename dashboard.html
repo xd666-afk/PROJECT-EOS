@@ -710,6 +710,7 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
 <link rel="stylesheet" href="/assets/ui/strategy.css">
 <link rel="stylesheet" href="/assets/ui/situations.css">
 <link rel="stylesheet" href="/assets/ui/compact.css">
+<link rel="stylesheet" href="/assets/ui/chronicle.css">
 <script src="/assets/ui/territory.js"></script>
 <script src="/assets/ui/monthly.js"></script>
 </head>
@@ -760,6 +761,7 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
     <div class="rail-brand"><span>E</span></div>
     <button data-deck="world" class="on" title="世界地图"><b>世</b><span>世界</span></button>
     <button data-deck="situations" title="世界事态与观众干预"><b>事</b><span>事态</span></button>
+    <button data-deck="chronicle" title="世界编年史"><b>史</b><span>编年</span></button>
     <button data-deck="nation" title="国家治理"><b>国</b><span>国家</span></button>
     <button data-deck="city" title="城市与规划"><b>城</b><span>城市</span></button>
     <button data-deck="tech" title="科技树"><b>科</b><span>科技</span></button>
@@ -881,6 +883,29 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
     </div>
   </div>
 </div>
+<aside class="modal" id="chronicleModal" aria-labelledby="chronicleTitle" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="chronicleTitle">世界编年史</h2>
+      <button id="chronicleClose">关闭 · Esc</button>
+    </div>
+    <form id="chronicleFilters" class="chronicle-filters">
+      <label>时代<select name="era"><option value="">全部时代</option></select></label>
+      <label>国家<select name="country_id"><option value="">全部国家</option></select></label>
+      <label>重要程度<select name="importance">
+        <option value="">全部记录</option><option value="landmark">关键转折</option>
+        <option value="major">大事记</option><option value="minor">时间线</option>
+      </select></label>
+      <button type="submit">刷新</button>
+      <button type="button" id="chronicleExport">导出 Markdown</button>
+    </form>
+    <p id="chronicleStatus" role="status"></p>
+    <div id="chronicleRecords"></div>
+    <div id="chroniclePages" class="chronicle-actions" hidden>
+      <button id="chroniclePrevious">上一页</button><button id="chronicleNext">下一页</button>
+    </div>
+  </div>
+</aside>
 <div class="modal" id="techModal" hidden>
   <div class="modal-card">
     <div class="modal-head">
@@ -3580,6 +3605,7 @@ async function closeDeck(name){
 }
 async function closeAllDecks(){
   $('mapLayerMenu').open=false;
+  closeChronicle();
   if(typeof closeSituationHub==='function')closeSituationHub();
   if(!$('techModal').hidden)await closeTechTree();
   if(!$('diploModal').hidden)await closeDiplomacy();
@@ -3601,6 +3627,7 @@ async function openDeck(name,force=false){
   else if(name==='military')await openMilitary();
   else if(name==='ai')await openAgents();
   else if(name==='situations')openSituationHub();
+  else if(name==='chronicle')openChronicle();
   else if(name==='system')await openPauseMenu();
   requestAnimationFrame(alignDrawerMap);
 }
@@ -5510,6 +5537,7 @@ document.addEventListener('keydown',async e=>{
   if(e.key!=='Escape')return;
   if($('mapLayerMenu').open){$('mapLayerMenu').open=false;return;}
   if(typeof handleSituationEscape==='function'&&handleSituationEscape())return;
+  if(!$('chronicleModal').hidden){await openDeck('world');return;}
   if(!$('endModal').hidden)return;
   if(!$('cityModal').hidden){await closeCities();return;}
   if(!$('militaryModal').hidden){await closeMilitary();return;}
@@ -5536,6 +5564,7 @@ async function boot(){
 }
 </script>
 <script src="/assets/ui/strategy.js"></script>
+<script src="/assets/ui/chronicle.js"></script>
 <script src="/assets/ui/situations.js"></script>
 <script>boot();</script>
 </body>

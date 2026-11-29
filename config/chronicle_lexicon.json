@@ -1,0 +1,17 @@
+{
+  "eras": {
+    "bronze_age": {"label": "第一卷：青铜时代", "terms": {"army": "矛阵", "logistics": "粮仓", "settlement": "城邦", "weaponry": "青铜", "economy": "赋粮", "crisis": "荒年"}},
+    "classical_age": {"label": "第二卷：铁器与古典时代", "terms": {"army": "军阵", "logistics": "驿道", "settlement": "城邑", "weaponry": "铁器", "economy": "钱粮", "crisis": "粮荒"}},
+    "medieval_age": {"label": "第三卷：封建与城防时代", "terms": {"army": "封臣军队", "logistics": "补给驿站", "settlement": "城堡领地", "weaponry": "铠甲与弩", "economy": "领地税赋", "crisis": "生计动荡"}},
+    "early_modern_age": {"label": "第四卷：火药与大航海前夜", "terms": {"army": "常备方阵", "logistics": "商港与仓储", "settlement": "市镇", "weaponry": "火药", "economy": "商贸收入", "crisis": "供给中断"}},
+    "manufactory_age": {"label": "第五卷：启蒙与工场时代", "terms": {"army": "编制军队", "logistics": "转运网络", "settlement": "工场城镇", "weaponry": "制式装备", "economy": "工场经济", "crisis": "物资短缺"}},
+    "industrial_revolution": {"label": "第六卷：第一次工业革命", "terms": {"army": "常备军团", "logistics": "铁路网", "settlement": "工业枢纽", "weaponry": "蒸汽与钢铁", "economy": "工业经济", "crisis": "供应危机"}}
+  },
+  "observer_epilogues": {
+    "campaign": ["疆界可以改绘，已经写下的记录无法撤回。", "胜负留在地图上，代价留在档案里。"],
+    "crisis": ["账册照常翻页，缺口仍有一栏。", "对编年者而言，危机也有开始的月份。"],
+    "milestone": ["卷册为此留下一行，其余交给后世。", "此事在当月入册，影响仍待后来的记录。"],
+    "era_transition": ["卷名随之更换，旧卷仍留在书架上。", "分卷者记下界线，此后的篇章尚未写成。"],
+    "situation": ["事态可以结案，同期发生的变化仍须分别记述。", "卷宗为此留页，世界的记录继续向前。"]
+  }
+}
