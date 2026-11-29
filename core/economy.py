@@ -26,8 +26,8 @@ class Economy:
         self.logistics = Logistics(state)
 
     def _labor_factor(self, country: CountryState, sector: str) -> float:
-        baseline = self.config["workers_baseline"][sector]
-        return country.workers[sector] / baseline if baseline else 1.0
+        from core.labor import sector_labor_factor
+        return sector_labor_factor(country, self.config, sector)
 
     def _tax_factor(self, country: CountryState) -> float:
         excess = max(0.0, country.tax_rate - self.config["high_tax_threshold"])
@@ -107,9 +107,15 @@ class Economy:
                 mining += self.config["mine_treasury_bonus"] * (
                     1.0 + min(max(tile["elevation_m"], 0) / 1500.0, 1.5)
                 )
-            road_factor = 1.0 + (
-                self.config["road_production_bonus"] if building == "ROAD" or coord in country.roads else 0.0
-            )
+            if building == "ROAD" or coord in country.roads:
+                from core.construction import road_tier_spec, tile_road_tier
+                tier = tile_road_tier(country, coord) or 1
+                road_bonus = float(
+                    road_tier_spec(self.config, tier).get("production_bonus", self.config["road_production_bonus"])
+                ) if tier > 1 else float(self.config["road_production_bonus"])
+            else:
+                road_bonus = 0.0
+            road_factor = 1.0 + road_bonus
             focus = focus_config.get(city_focus.get(coord, "balanced"), focus_config["balanced"])
             zone = zone_config.get(city_zone.get(coord, "unzoned"), zone_config["unzoned"])
             city = city_by_coord.get(coord)

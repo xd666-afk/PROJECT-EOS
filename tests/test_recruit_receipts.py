@@ -30,8 +30,10 @@ from core.state import (
 GATE_CODES = {
     "全国编制已满": "ARMY_LIMIT",
     "已达编成上限": "UNIT_LIMIT",
+    "这一营的定额已满": "GARRISON_LIMIT",
     "财政不足": "INSUFFICIENT_TREASURY",
     "粮食不足": "INSUFFICIENT_FOOD",
+    "适龄人力不足": "INSUFFICIENT_MANPOWER",
 }
 
 
@@ -267,6 +269,33 @@ def test_recruit_option_reason_is_the_gate_the_engine_will_use():
     capped = option_rows(country, state.config)["ARCHER"]
     assert capped["reason"] == "全国编制已满"
     assert engine.apply_action("ELAR", recruit("ARCHER", 1)).reason_code == "ARMY_LIMIT"
+
+    country.armies = []
+    pay_up(country)
+    # 2000 population -> workforce 1100, 75% mobilization cap = 825 (3 units max), batch = 4 -> blocked
+    country.population = 2000
+    low_manpower = option_rows(country, state.config)["MILITIA"]
+    assert low_manpower["reason"] == "适龄人力不足" and low_manpower["can_recruit"] is False
+    refused = engine.apply_action("ELAR", recruit("MILITIA", max(1, low_manpower["batch"])))
+    assert not refused.accepted and refused.reason_code == GATE_CODES[low_manpower["reason"]]
+
+    # GARRISON_LIMIT parity: main_army stationed on a BARRACKS caps batch and blocks at capacity
+    country.population = 100_000
+    country.armies = []
+    pay_up(country)
+    capacity = int(state.config["military"]["barracks"]["garrison_capacity"])
+    free_tiles = [coord for coord in country.tiles if coord not in country.buildings]
+    country.buildings[free_tiles[0]] = "BARRACKS"
+    country.buildings[free_tiles[1]] = "BARRACKS"
+    garrison = country.new_army(tile=free_tiles[0], units={"MILITIA": capacity - 1})
+    partial = option_rows(country, state.config)["MILITIA"]
+    assert partial["can_recruit"] is True and partial["batch"] == 1
+    assert engine.apply_action("ELAR", recruit("MILITIA", partial["batch"])).accepted
+    assert garrison.strength == capacity
+    full_camp = option_rows(country, state.config)["MILITIA"]
+    assert full_camp["reason"] == "这一营的定额已满" and full_camp["can_recruit"] is False
+    garrison_refused = engine.apply_action("ELAR", recruit("MILITIA", max(1, full_camp["batch"])))
+    assert not garrison_refused.accepted and garrison_refused.reason_code == GATE_CODES[full_camp["reason"]]
 
 
 def test_every_order_leaves_a_receipt_and_the_ledger_stays_bounded():

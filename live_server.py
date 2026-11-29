@@ -971,6 +971,25 @@ class LiveSession:
             except ActionRejected as exc:
                 return {"ok": False, "code": exc.code, "error": exc.text}
 
+    def building_preview(self, actor, tile, building):
+        from core.construction import preview_building
+        with self.lock:
+            if actor != self.player_country or actor not in self.simulation.state.countries:
+                return {"ok": False, "error": "请先接管建设所属国家"}
+            if not isinstance(tile, dict) or "col" not in tile or "row" not in tile:
+                return {"ok": False, "code": "INVALID_PARAMETER", "error": "tile 必须包含 col 与 row"}
+            col, row = tile.get("col"), tile.get("row")
+            if isinstance(col, bool) or isinstance(row, bool) or not isinstance(col, int) or not isinstance(row, int):
+                return {"ok": False, "code": "INVALID_PARAMETER", "error": "tile 的 col 与 row 必须是整数"}
+            coord = (col, row)
+            country = self.simulation.state.countries[actor]
+            quote = preview_building(self.simulation.state, country, coord, str(building or ""))
+            if quote.get("valid") and quote.get("estimated_days") is not None:
+                quote["estimated_months"] = monthly.months_for_days(
+                    self.simulation.state.day_index, quote["estimated_days"]
+                )
+            return {"ok": bool(quote.get("valid")), "quote": quote, **({} if quote.get("valid") else {"code": quote.get("reason_code"), "error": quote.get("reason")})}
+
     def map_preview(self, draft: dict) -> dict:
         """Playability report for a painted draft — pure, so hovering never blocks the sim."""
         from mapgen_custom import draft_report
@@ -1056,13 +1075,19 @@ class LiveSession:
                     buildings.append([coord[0], coord[1], building, country_id])
                 for project in country.projects:
                     total = max(float(project["total_days"]), 1.0)
+                    status_text = (
+                        "已暂停" if project.get("paused")
+                        else project.get("blocked_reason")
+                        or ("等待前一段道路完工" if project.get("depends_on") in {p["project_id"] for p in country.projects}
+                            else ("排队中" if project.get("status") == "queued" else "施工中"))
+                    )
                     projects.append([
                         project["tile"][0], project["tile"][1],
                         project["building"], country_id,
                         round(project["remaining_days"], 1),
                         round(1.0 - project["remaining_days"] / total, 4),
                         total,
-                        project.get("blocked_reason") or ("等待前一段道路完工" if project.get("depends_on") in {p["project_id"] for p in country.projects} else "施工中"),
+                        status_text,
                         project.get("route_id"),
                     ])
             llm_calls = [
@@ -1268,7 +1293,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in {
             "/api/control", "/api/action", "/api/agents", "/api/agents/test",
             "/api/agents/budget", "/api/agents/personality", "/api/new_game", "/api/saves",
-            "/api/map_preview", "/api/march_preview", "/api/road_preview",
+            "/api/map_preview", "/api/march_preview", "/api/road_preview", "/api/building_preview",
             "/api/situations", "/api/chronicle/export", "/api/chronicle/compile",
         }:
             self._json({"error": "not found"}, 404)
@@ -1333,6 +1358,8 @@ class Handler(BaseHTTPRequestHandler):
                 )
             elif self.path == "/api/road_preview":
                 result = self.session.road_preview(str(payload.get("actor", "")), payload.get("from"), payload.get("to"))
+            elif self.path == "/api/building_preview":
+                result = self.session.building_preview(str(payload.get("actor", "")), payload.get("tile"), payload.get("building"))
             elif self.path == "/api/action":
                 result = self.session.player_action(
                     str(payload.get("actor", "")), payload.get("action")

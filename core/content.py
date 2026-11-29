@@ -453,6 +453,66 @@ def _validate_victory(config: dict[str, Any]) -> None:
             _number(value, f"胜利路线 {route} 的 {key}")
 
 
+def _validate_construction_and_labor(config: dict[str, Any]) -> None:
+    import math
+
+    construction = config["construction"]
+    _require(isinstance(construction, dict), "construction 必须是对象")
+    base_slots = construction.get("base_slots")
+    max_slots = construction.get("max_slots")
+    _require(
+        isinstance(base_slots, int) and not isinstance(base_slots, bool) and base_slots >= 1,
+        "construction.base_slots 必须是正整数",
+    )
+    _require(
+        isinstance(max_slots, int) and not isinstance(max_slots, bool) and max_slots >= base_slots,
+        "construction.max_slots 必须是不少于 base_slots 的正整数",
+    )
+    refund = _number(construction.get("cancel_refund_ratio"), "construction.cancel_refund_ratio", low=0.0, high=1.0)
+    _require(math.isfinite(refund), "construction.cancel_refund_ratio 必须是有限数字")
+    for key in ("road_connected_speed_factor", "unconnected_speed_factor"):
+        val = _number(construction.get(key), f"construction.{key}", low=0.0)
+        _require(math.isfinite(val) and val > 0.0, f"construction.{key} 必须是大于 0 的有限数字")
+    road_tiers = construction.get("road_tiers")
+    _require(isinstance(road_tiers, dict) and "1" in road_tiers, "construction.road_tiers 必须包含等级 '1'")
+    tree = config.get("research_tree") or {}
+    for tier_key, spec in road_tiers.items():
+        _require(isinstance(tier_key, str) and tier_key.isdigit() and int(tier_key) >= 1, f"construction.road_tiers 键 {tier_key!r} 无效")
+        _require(isinstance(spec, dict), f"construction.road_tiers.{tier_key} 必须是对象")
+        _require(isinstance(spec.get("id"), str) and bool(spec["id"]), f"construction.road_tiers.{tier_key} 缺少 id")
+        _require(isinstance(spec.get("label"), str) and bool(spec["label"]), f"construction.road_tiers.{tier_key} 缺少 label")
+        cost = _number(spec.get("cost"), f"construction.road_tiers.{tier_key}.cost", low=0.0)
+        days = _number(spec.get("days"), f"construction.road_tiers.{tier_key}.days", low=1.0)
+        prod = _number(spec.get("production_bonus"), f"construction.road_tiers.{tier_key}.production_bonus", low=0.0)
+        spd = _number(spec.get("speed_factor"), f"construction.road_tiers.{tier_key}.speed_factor", low=0.0)
+        _require(all(math.isfinite(x) for x in (cost, days, prod, spd)) and spd > 0.0, f"construction.road_tiers.{tier_key} 数值无效")
+        req_tech = spec.get("required_tech")
+        _require(
+            req_tech is None or (isinstance(req_tech, str) and req_tech in tree),
+            f"construction.road_tiers.{tier_key}.required_tech 引用未知研究 {req_tech!r}",
+        )
+
+    labor = config["labor"]
+    _require(isinstance(labor, dict), "labor 必须是对象")
+    for key in ("workforce_ratio", "max_mobilization_ratio", "min_staffing_factor"):
+        val = _number(labor.get(key), f"labor.{key}", low=0.0, high=1.0)
+        _require(math.isfinite(val) and val > 0.0, f"labor.{key} 必须在 (0, 1] 之间")
+    for key in ("manpower_per_strength", "construction_jobs_per_active_project"):
+        val = labor.get(key)
+        _require(isinstance(val, int) and not isinstance(val, bool) and val >= 1, f"labor.{key} 必须是正整数")
+    building_jobs = labor.get("building_jobs")
+    _require(isinstance(building_jobs, dict), "labor.building_jobs 必须是对象")
+    for b_id, jobs in building_jobs.items():
+        _require(isinstance(b_id, str) and bool(b_id), "labor.building_jobs 建筑 id 不能为空")
+        _require(isinstance(jobs, int) and not isinstance(jobs, bool) and jobs >= 0, f"labor.building_jobs.{b_id} 必须是非负整数")
+    sector_buildings = labor.get("sector_buildings")
+    _require(isinstance(sector_buildings, dict), "labor.sector_buildings 必须是对象")
+    for sector_id, items in sector_buildings.items():
+        _require(sector_id in {"agriculture", "mining", "construction"}, f"labor.sector_buildings 未知部门 {sector_id!r}")
+        _require(isinstance(items, list) and all(isinstance(item, str) and item in config["buildings"] for item in items),
+                 f"labor.sector_buildings.{sector_id} 引用了未知建筑")
+
+
 def army_strength(units: dict[str, int]) -> int:
     """Total army size; derived so no caller can keep a stale scalar."""
     return sum(int(count) for count in units.values() if int(count) > 0)
@@ -558,7 +618,8 @@ def validate_content(config: dict[str, Any], world_biomes: set[str] | None = Non
              "research_max_level 必须是正整数")
     for key in ("buildings", "tech_tree", "eras", "policies", "military", "movement",
                 "city_zones", "city_focuses", "city_budgets", "city_services",
-                "stability", "workers_baseline", "victory_conditions", "units"):
+                "stability", "workers_baseline", "victory_conditions", "units",
+                "construction", "labor"):
         _require(key in config, f"rules.json 缺少内容表 {key}")
     _validate_buildings(config, fields, max_level)
     _validate_tech_tree(config, fields, max_level)
@@ -570,6 +631,7 @@ def validate_content(config: dict[str, Any], world_biomes: set[str] | None = Non
     _validate_city_tables(config)
     _validate_policies_and_workers(config)
     _validate_victory(config)
+    _validate_construction_and_labor(config)
     import math
     transport = config.get("transport")
     keys = {"road_cost", "road_capacity", "land_capacity", "base_loss", "loss_per_cost", "max_loss", "reserve_days"}
@@ -604,8 +666,14 @@ def _validate_research_graph(config):
             _require(tree[parent]["tier"] < node["tier"], f"{key} 前置层级必须更低")
         _technology(node.get("legacy"), config["research_fields"], config["research_max_level"], key)
         for kind, value in node.get("bonuses", {}).items():
-            _require(kind in {"food", "mining", "tax", "research", "road_discount", "upkeep_discount"}, f"{key} 未知研究效果")
-            _number(value, key, low=0, high=.5)
+            _require(
+                kind in {
+                    "food", "mining", "tax", "research", "road_discount", "upkeep_discount",
+                    "construction_slots", "agriculture_productivity", "mining_productivity", "construction_productivity",
+                },
+                f"{key} 未知研究效果",
+            )
+            _number(value, key, low=0, high=2.0 if kind == "construction_slots" else 0.5)
         visiting.remove(key)
         seen.add(key)
     for key in tree:

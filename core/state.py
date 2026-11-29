@@ -406,6 +406,7 @@ RECRUIT_STALL_LABELS = {
     "ARMY_LIMIT": "全国编制已满，先修兵营才能扩军",
     "UNIT_LIMIT": "该兵种已达编成上限",
     "GARRISON_LIMIT": "这一营的定额已满",
+    "INSUFFICIENT_MANPOWER": "全国适龄人力不足，无法继续扩军",
 }
 
 # Stalls the player chose are not news; only an involuntary stop is worth an event line.
@@ -442,6 +443,9 @@ def recruit_block(country: "CountryState", army: ArmyState, unit_id: str,
         return "UNIT_LIMIT"
     if army.strength + 1 > int(barracks["garrison_capacity"]):
         return "GARRISON_LIMIT"
+    from core.labor import manpower_check
+    if manpower_check(country, 1, config) is not None:
+        return "INSUFFICIENT_MANPOWER"
     if country.food + 1e-9 < float(spec["cost"]["food"]):
         return "INSUFFICIENT_FOOD"
     return ""
@@ -519,14 +523,21 @@ def recruit_options(country: "CountryState", config: dict[str, Any]) -> list[dic
     The same gates reject a RECRUIT order, so a panel built on this list cannot promise
     a soldier the settlement will refuse.
     """
+    from core.labor import manpower_check
     military = config["military"]
     batch_max = int(military["recruit_batch_max"])
     cap = field_cap(country.buildings.values(), config)
+    garrison_cap = int(military["barracks"]["garrison_capacity"])
+    main_army = country.main_army
+    on_barracks = main_army is not None and country.buildings.get(main_army.tile) == "BARRACKS"
+    garrison_room = max(0, garrison_cap - main_army.strength) if on_barracks else None
     rows: list[dict[str, Any]] = []
     for unit_id, spec in config["units"].items():
         have = country.army_units.get(unit_id, 0)
         unit_room = max(0, int(spec["max_count"]) - have)
         room = max(0, min(unit_room, cap - country.army_strength))
+        if garrison_room is not None:
+            room = min(room, garrison_room)
         batch = min(batch_max, room)
         treasury_cost = float(spec["cost"]["treasury"])
         food_cost = float(spec["cost"]["food"])
@@ -540,10 +551,14 @@ def recruit_options(country: "CountryState", config: dict[str, Any]) -> list[dic
             reason = "全国编制已满"
         elif unit_room <= 0:
             reason = "已达编成上限"
+        elif on_barracks and garrison_room <= 0:
+            reason = "这一营的定额已满"
         elif country.treasury + 1e-9 < batch * treasury_cost:
             reason = "财政不足"
         elif country.food + 1e-9 < batch * food_cost:
             reason = "粮食不足"
+        elif manpower_check(country, batch, config) is not None:
+            reason = "适龄人力不足"
         else:
             reason = "可招募"
         rows.append({
@@ -813,6 +828,7 @@ class CountryState:
     tech_progress: dict[str, float] = field(default_factory=dict)
     research_node: str | None = None
     roads: set[tuple[int, int]] = field(default_factory=set)
+    road_levels: dict[tuple[int, int], int] = field(default_factory=dict)
     policy: str = "BALANCED"
     buildings: dict[tuple[int, int], str] = field(default_factory=dict)
     projects: list[dict[str, Any]] = field(default_factory=list)
@@ -888,6 +904,7 @@ class CountryState:
             "tech_progress": self.tech_progress,
             "research_node": self.research_node,
             "roads": [list(p) for p in sorted(self.roads)],
+            **({"road_levels": {tile_key(coord): int(level) for coord, level in sorted(self.road_levels.items())}} if self.road_levels else {}),
             "research_field": self.research_field,
             "research_progress": self.research_progress,
             "policy": self.policy,
@@ -932,6 +949,7 @@ class CountryState:
             tech_progress=dict(data.get("tech_progress", {})),
             research_node=data.get("research_node"),
             roads={tuple(p) for p in data.get("roads", [])},
+            road_levels={parse_tile_key(key): int(level) for key, level in (data.get("road_levels") or {}).items()},
             research_field=data["research_field"],
             research_progress=data["research_progress"],
             policy=data["policy"],
@@ -1363,10 +1381,13 @@ class GameState:
                     "technology": country.technology,
                     "research": research_snapshot(country, self.config),
                     "roads": [list(p) for p in sorted(country.roads)],
+                    "road_levels": {tile_key(coord): int(level) for coord, level in sorted(country.road_levels.items())},
                     "buildings": {
                         tile_key(coord): building for coord, building in country.buildings.items()
                     },
                     "projects": len(country.projects),
+                    "construction": __import__("core.construction", fromlist=["construction_summary"]).construction_summary(self, country),
+                    "labor": __import__("core.labor", fromlist=["labor_snapshot"]).labor_snapshot(country, self.config),
                     "contacts": country.contacts,
                     "diplomacy": {
                         "relations": {

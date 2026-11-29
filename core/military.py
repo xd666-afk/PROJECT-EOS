@@ -156,6 +156,10 @@ class Military:
             raise ActionRejected("INSUFFICIENT_TREASURY", "财政不足以招募")
         if country.food + 1e-9 < food_cost:
             raise ActionRejected("INSUFFICIENT_FOOD", "粮食不足以供养新兵")
+        from core.labor import manpower_check
+        manpower_issue = manpower_check(country, amount, self.state.config)
+        if manpower_issue is not None:
+            raise ActionRejected(*manpower_issue)
         country.treasury -= treasury_cost
         country.food -= food_cost
         army = army or country.new_army()
@@ -1686,6 +1690,9 @@ class Military:
             if coord in defender.roads:
                 defender.roads.remove(coord)
                 attacker.roads.add(coord)
+            tier = defender.road_levels.pop(coord, None)
+            if tier is not None:
+                attacker.road_levels[coord] = max(attacker.road_levels.get(coord, 1), tier)
             building = defender.buildings.pop(coord, None)
             if building is not None:
                 attacker.buildings[coord] = building
@@ -1771,6 +1778,9 @@ class Military:
             if coord in defender.roads:
                 defender.roads.remove(coord)
                 attacker.roads.add(coord)
+            tier = defender.road_levels.pop(coord, None)
+            if tier is not None:
+                attacker.road_levels[coord] = max(attacker.road_levels.get(coord, 1), tier)
             building = defender.buildings.pop(coord, None)
             if building is not None:
                 attacker.buildings[coord] = building
@@ -1862,6 +1872,9 @@ class Military:
             if target_tile in defender.roads:
                 defender.roads.remove(target_tile)
                 attacker.roads.add(target_tile)
+            tier = defender.road_levels.pop(target_tile, None)
+            if tier is not None:
+                attacker.road_levels[target_tile] = max(attacker.road_levels.get(target_tile, 1), tier)
             seized = defender.buildings.pop(target_tile, None)
             defender.projects = [
                 project for project in defender.projects if tuple(project["tile"]) != target_tile

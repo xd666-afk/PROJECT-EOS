@@ -209,10 +209,131 @@ class RuleEngine:
             )
             return {"tile": action["tile"], "cost": cost, "outposts": len(country.outposts)}
         if action_type == "BUILD_ROAD_ROUTE":
+            from core.construction import refresh_queue_statuses
             from core.road_planner import plan, enqueue
             quote = plan(self.state, country, (action["from"]["col"], action["from"]["row"]),
                          (action["to"]["col"], action["to"]["row"]))
-            return enqueue(self.state, country, quote)
+            result = enqueue(self.state, country, quote)
+            refresh_queue_statuses(self.state, country)
+            return result
+        if action_type in {"PRIORITIZE_PROJECT", "PAUSE_PROJECT", "RESUME_PROJECT", "CANCEL_PROJECT"}:
+            from core.construction import construction_settings, refresh_queue_statuses
+            project_id = action["project_id"]
+            index = next(
+                (idx for idx, item in enumerate(country.projects) if item["project_id"] == project_id),
+                None,
+            )
+            if index is None:
+                raise ActionRejected("UNKNOWN_PROJECT", f"工程不存在: {project_id}")
+            project = country.projects[index]
+            if action_type == "PRIORITIZE_PROJECT":
+                country.projects.insert(0, country.projects.pop(index))
+                project["paused"] = False
+                refresh_queue_statuses(self.state, country)
+                self.state.record(
+                    "construction_prioritized",
+                    country_id=actor,
+                    project_id=project_id,
+                    building=project["building"],
+                )
+                return {"project_id": project_id, "status": project.get("status", "active")}
+            if action_type == "PAUSE_PROJECT":
+                project["paused"] = True
+                refresh_queue_statuses(self.state, country)
+                self.state.record(
+                    "construction_paused",
+                    country_id=actor,
+                    project_id=project_id,
+                    building=project["building"],
+                )
+                return {"project_id": project_id, "status": "paused"}
+            if action_type == "RESUME_PROJECT":
+                project["paused"] = False
+                refresh_queue_statuses(self.state, country)
+                self.state.record(
+                    "construction_resumed",
+                    country_id=actor,
+                    project_id=project_id,
+                    building=project["building"],
+                )
+                return {"project_id": project_id, "status": project.get("status", "active")}
+            # CANCEL_PROJECT
+            country.projects.pop(index)
+            for other in country.projects:
+                if other.get("depends_on") == project_id:
+                    other["depends_on"] = None
+            settings = construction_settings(self.state.config)
+            refund_ratio = float(settings.get("cancel_refund_ratio", 0.6))
+            total_days = max(1e-9, float(project.get("total_days", project.get("remaining_days", 1.0))))
+            remaining_ratio = max(0.0, min(1.0, float(project.get("remaining_days", 0.0)) / total_days))
+            original_cost = float(project.get("cost", 0.0))
+            refund = round(original_cost * remaining_ratio * refund_ratio, 4)
+            country.treasury += refund
+            refresh_queue_statuses(self.state, country)
+            self.state.record(
+                "construction_cancelled",
+                country_id=actor,
+                project_id=project_id,
+                building=project["building"],
+                refund=refund,
+            )
+            return {
+                "project_id": project_id,
+                "building": project["building"],
+                "refund": refund,
+            }
+        if action_type == "UPGRADE_ROAD":
+            from core.construction import (
+                refresh_queue_statuses,
+                road_tier_spec,
+                tile_road_tier,
+            )
+            from core.road import built_roads
+            coord = (action["tile"]["col"], action["tile"]["row"])
+            if coord not in country.tiles:
+                raise ActionRejected("TILE_NOT_OWNED", "目标地块不属于本国")
+            if coord not in built_roads(country) and not self.state.world.is_road_cell(coord):
+                raise ActionRejected("ROAD_NOT_FOUND", "该地块尚未建成道路，无法升级")
+            if any(tuple(p["tile"]) == coord and p["building"] == "ROAD_UPGRADE" for p in country.projects):
+                raise ActionRejected("BUILDING_CONFLICT", "该路段已在升级队列中")
+            current_tier = max(1, tile_road_tier(country, coord))
+            target_tier = action["target_tier"] if action["target_tier"] is not None else current_tier + 1
+            if target_tier <= current_tier or target_tier > 3:
+                raise ActionRejected("ROAD_MAX_TIER", "该道路已达最高等级或目标等级无效")
+            spec = road_tier_spec(self.state.config, target_tier)
+            req_tech = spec.get("required_tech")
+            if req_tech and req_tech not in getattr(country, "known_techs", ()):
+                tech_name = self.state.config["research_tree"].get(req_tech, {}).get("name", req_tech)
+                raise ActionRejected("TECHNOLOGY_REQUIRED", f"升级「{spec['label']}」需要研究「{tech_name}」")
+            cost = float(spec["cost"])
+            duration = float(spec["days"])
+            if country.treasury + 1e-9 < cost:
+                raise ActionRejected("INSUFFICIENT_TREASURY", f"道路升级需要 {cost} 财政单位")
+            country.treasury -= cost
+            project_id = f"P{self.state.next_project_number:06d}"
+            self.state.next_project_number += 1
+            project = {
+                "project_id": project_id,
+                "tile": coord,
+                "building": "ROAD_UPGRADE",
+                "target_tier": target_tier,
+                "remaining_days": duration,
+                "total_days": duration,
+                "started_day": self.state.day_index,
+                "cost": cost,
+            }
+            country.projects.append(project)
+            refresh_queue_statuses(self.state, country)
+            self.state.record(
+                "construction_started",
+                country_id=actor,
+                project_id=project_id,
+                tile=action["tile"],
+                building="ROAD_UPGRADE",
+                target_tier=target_tier,
+                cost=cost,
+            )
+            return {"project_id": project_id, "cost": cost, "duration_days": duration, "target_tier": target_tier}
         if action_type == "BUILD":
             coord = (action["tile"]["col"], action["tile"]["row"])
             if coord not in country.tiles:
@@ -225,7 +346,11 @@ class RuleEngine:
             if building != 'ROAD' and is_water(tile):
                 raise ActionRejected('WATER_TILE', '河流、湖泊和海洋水面不能放置建筑；请选择岸上陆地')
             from core.road import built_roads, road_permit, road_quote
-            conflicts = any(tuple(p["tile"]) == coord and (p["building"] == "ROAD") == (building == "ROAD") for p in country.projects)
+            conflicts = any(
+                tuple(p["tile"]) == coord
+                and (p["building"] == "ROAD" if building == "ROAD" else p["building"] not in {"ROAD", "ROAD_UPGRADE"})
+                for p in country.projects
+            )
             if conflicts or (building != "ROAD" and country.buildings.get(coord) not in (None, "ROAD")):
                 raise ActionRejected("BUILDING_CONFLICT", "同类设施已经存在或正在建设")
             if building == "ROAD":
@@ -301,6 +426,8 @@ class RuleEngine:
                 dependency = next((p["project_id"] for p in country.projects if p["building"] == "ROAD" and hex_distance(coord, tuple(p["tile"])) == 1), None)
                 project["depends_on"] = dependency
             country.projects.append(project)
+            from core.construction import refresh_queue_statuses
+            refresh_queue_statuses(self.state, country)
             self.state.record(
                 "construction_started",
                 country_id=actor,

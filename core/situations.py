@@ -29,7 +29,9 @@ PRESETS = {
     "friction": preset("外交摩擦", "外交关系", "diplomacy", "持续恶化指定两国关系，不会直接强制宣战。", {"relation": -1}, bilateral=True),
 }
 INTENSITIES = {1: ("轻微", .5), 2: ("适中", 1), 3: ("强烈", 1.5)}
-ACTION_NAMES = {"BUILD": "下达建设命令", "BUILD_ROAD_ROUTE": "规划道路施工", "ALLOCATE_WORKERS": "调整劳动力",
+ACTION_NAMES = {"BUILD": "下达建设命令", "BUILD_ROAD_ROUTE": "规划道路施工", "PRIORITIZE_PROJECT": "置顶建设工程",
+                "PAUSE_PROJECT": "暂停建设工程", "RESUME_PROJECT": "恢复建设工程", "CANCEL_PROJECT": "取消建设工程",
+                "UPGRADE_ROAD": "升级道路等级", "ALLOCATE_WORKERS": "调整劳动力",
                 "SET_POLICY": "调整国家政策", "SET_TAX": "调整税率", "SET_RESEARCH": "选择研究方向",
                 "TRADE": "处理粮食贸易", "DIPLOMACY": "执行外交行动", "MILITARY": "下达军事命令",
                 "SETTLE": "建立新城", "SET_CITY_FOCUS": "调整城市重心", "SET_CITY_ZONE": "调整城市分区",

@@ -8,6 +8,11 @@ from typing import Any
 PUBLIC_ACTIONS = {
     "BUILD",
     "BUILD_ROAD_ROUTE",
+    "PRIORITIZE_PROJECT",
+    "PAUSE_PROJECT",
+    "RESUME_PROJECT",
+    "CANCEL_PROJECT",
+    "UPGRADE_ROAD",
     "ALLOCATE_WORKERS",
     "SET_TAX",
     "SET_RESEARCH",
@@ -90,11 +95,35 @@ def validate_action(actor: str, raw: Any, config: dict[str, Any]) -> dict[str, A
     _keys(raw, {"type", "tile", "building", "from", "to", "node", "agriculture", "mining", "construction",
                 "rate", "field", "priority", "operation", "target", "offer_food",
                 "request_treasury", "proposal_id", "amount", "pact", "strength", "unit",
-                "focus", "city_id", "zone", "managed_by", "budget", "army_id", "recruiting"})
+                "focus", "city_id", "zone", "managed_by", "budget", "army_id", "recruiting",
+                "project_id", "target_tier"})
 
     if action_type == "NO_OP":
         _keys(raw, {"type"})
         return {"type": action_type}
+    if action_type in {"PRIORITIZE_PROJECT", "PAUSE_PROJECT", "RESUME_PROJECT", "CANCEL_PROJECT"}:
+        _keys(raw, {"type", "project_id"})
+        project_id = raw.get("project_id")
+        if not isinstance(project_id, str) or not project_id:
+            raise ActionRejected("INVALID_PARAMETER", "project_id 必须是非空字符串")
+        return {"type": action_type, "project_id": project_id}
+    if action_type == "UPGRADE_ROAD":
+        _keys(raw, {"type", "tile", "target_tier"})
+        tile = raw.get("tile")
+        if not isinstance(tile, dict) or set(tile) != {"col", "row"}:
+            raise ActionRejected("INVALID_PARAMETER", "tile 必须仅含 col、row 整数")
+        target_tier = raw.get("target_tier")
+        if target_tier is not None:
+            tier_val = _integer(target_tier, "target_tier")
+            if tier_val not in {2, 3}:
+                raise ActionRejected("INVALID_PARAMETER", "target_tier 只能是 2（石板大道）或 3（蒸汽铁路）")
+        else:
+            tier_val = None
+        return {
+            "type": action_type,
+            "tile": {"col": _integer(tile["col"], "col"), "row": _integer(tile["row"], "row")},
+            "target_tier": tier_val,
+        }
     if action_type == "BUILD_ROAD_ROUTE":
         _keys(raw, {"type", "from", "to"})
         result = {"type": action_type}

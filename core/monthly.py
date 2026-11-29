@@ -36,17 +36,17 @@ def months_for_days(day,days):
 
 
 def construction_months(state,country,remaining):
+    from core.labor import sector_labor_factor
     from core.situations import factor
-    base=state.config['workers_baseline']['construction']
-    rate=(country.workers['construction']/base if base else 1)*state.config['policies'][country.policy]['construction']
+    rate=sector_labor_factor(country,state.config,'construction')*state.config['policies'][country.policy]['construction']
     rate*=factor(state,country.country_id,'construction')
     return months_for_days(state.day_index,remaining/rate) if rate>0 else None
 
 
 def road_months(state,country,quote):
+    from core.labor import sector_labor_factor
     from core.situations import factor
-    baseline=state.config['workers_baseline']['construction']
-    rate=(country.workers['construction']/baseline if baseline else 1)*state.config['policies'][country.policy]['construction']
+    rate=sector_labor_factor(country,state.config,'construction')*state.config['policies'][country.policy]['construction']
     rate*=factor(state,country.country_id,'construction')
     if rate<=0:return None
     pending={tuple(p) for p in quote.get('pending_tiles',[])}

@@ -80,10 +80,13 @@ def plan(state, country, start, end):
         segments.append({"tile": list(p), "cost": cost, "days": duration})
         total += cost
         days += duration
-    baseline = state.config["workers_baseline"]["construction"]
-    progress = country.workers["construction"] / baseline * state.config["policies"][country.policy]["construction"]
+    from core.labor import sector_labor_factor
+    from core.situations import factor as situation_factor
+    labor_factor = sector_labor_factor(country, state.config, "construction")
+    policy_factor = float(state.config["policies"][country.policy]["construction"])
+    progress = labor_factor * policy_factor * situation_factor(state, country.country_id, "construction")
     return {"path": [list(p) for p in path], "segments": segments, "cost": round(total, 4),
-            "work_days": round(days, 4), "estimated_days": sum(ceil(s["days"] / progress) for s in segments) if progress > 0 else None,
+            "work_days": round(days, 4), "estimated_days": sum(ceil(s["days"] / progress) for s in segments) if progress > 1e-9 else None,
             "affordable": country.treasury + 1e-9 >= total,
             "bridge_limit": limit, "pending_tiles": [list(p) for p in pending if p in path]}
 

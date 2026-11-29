@@ -1199,7 +1199,10 @@
       ],
       "cost": 40,
       "effect": "矿业能力升至 3 级；大工坊、城墙",
-      "bonuses": {},
+      "bonuses": {
+        "mining_productivity": 0.1,
+        "agriculture_productivity": 0.08
+      },
       "legacy": {
         "field": "bronze_metallurgy",
         "level": 3
@@ -1262,7 +1265,9 @@
       ],
       "cost": 60,
       "effect": "研究与稳定能力升至 4 级",
-      "bonuses": {},
+      "bonuses": {
+        "construction_slots": 1
+      },
       "legacy": {
         "field": "writing",
         "level": 4
@@ -1293,7 +1298,9 @@
       ],
       "cost": 80,
       "effect": "矿业能力升至 5 级",
-      "bonuses": {},
+      "bonuses": {
+        "construction_productivity": 0.15
+      },
       "legacy": {
         "field": "bronze_metallurgy",
         "level": 5
@@ -1388,7 +1395,8 @@
       "cost": 65,
       "effect": "全国粮食产出再 +15%",
       "bonuses": {
-        "food": 0.15
+        "food": 0.15,
+        "agriculture_productivity": 0.15
       }
     },
     "surveying": {
@@ -1486,7 +1494,10 @@
       "cost": 140,
       "effect": "矿业产出 +20%；通向现代工程",
       "bonuses": {
-        "mining": 0.2
+        "mining": 0.2,
+        "construction_slots": 1,
+        "mining_productivity": 0.2,
+        "construction_productivity": 0.2
       }
     },
     "modern_engineering": {
@@ -1532,6 +1543,78 @@
         "food": 0.15,
         "road_discount": 0.15
       }
+    }
+  },
+  "construction": {
+    "base_slots": 2,
+    "max_slots": 6,
+    "cancel_refund_ratio": 0.6,
+    "road_connected_speed_factor": 1.25,
+    "unconnected_speed_factor": 1.0,
+    "road_tiers": {
+      "1": {
+        "id": "dirt_road",
+        "label": "土路驿道",
+        "cost": 15.0,
+        "days": 30.0,
+        "production_bonus": 0.18,
+        "speed_factor": 1.25,
+        "required_tech": null
+      },
+      "2": {
+        "id": "paved_road",
+        "label": "石板大道",
+        "cost": 22.0,
+        "days": 38.0,
+        "production_bonus": 0.28,
+        "speed_factor": 1.35,
+        "required_tech": "engineering"
+      },
+      "3": {
+        "id": "railroad",
+        "label": "蒸汽铁路",
+        "cost": 36.0,
+        "days": 52.0,
+        "production_bonus": 0.42,
+        "speed_factor": 1.5,
+        "required_tech": "steam_power"
+      }
+    }
+  },
+  "labor": {
+    "workforce_ratio": 0.55,
+    "manpower_per_strength": 250,
+    "max_mobilization_ratio": 0.75,
+    "min_staffing_factor": 0.35,
+    "construction_jobs_per_active_project": 400,
+    "building_jobs": {
+      "FARM": 500,
+      "IRRIGATION": 600,
+      "GRANARY": 300,
+      "GREAT_GRANARY": 600,
+      "MINE": 700,
+      "WORKSHOP": 650,
+      "GREAT_FORGE": 900,
+      "MARKET": 400,
+      "LIBRARY": 350,
+      "ACADEMY": 350,
+      "TEMPLE": 250,
+      "BARRACKS": 300,
+      "WALL": 250,
+      "CITY_WALLS": 250
+    },
+    "sector_buildings": {
+      "agriculture": [
+        "FARM",
+        "IRRIGATION",
+        "GRANARY",
+        "GREAT_GRANARY"
+      ],
+      "mining": [
+        "MINE",
+        "WORKSHOP",
+        "GREAT_FORGE"
+      ]
     }
   }
 }

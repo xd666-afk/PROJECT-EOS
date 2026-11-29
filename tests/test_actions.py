@@ -447,11 +447,98 @@ def test_trade_can_be_accepted_before_but_not_on_expiry_day(engine):
     {"type": "SET_RESEARCH", "field": {}},
     {"type": "SET_POLICY", "priority": []},
     {"type": "TRADE", "operation": []},
+    {"type": "PAUSE_PROJECT", "project_id": []},
+    {"type": "UPGRADE_ROAD", "tile": {"col": 14, "row": 10}, "target_tier": []},
+    {"type": "UPGRADE_ROAD", "tile": []},
 ])
 def test_unhashable_json_fields_return_rejections_instead_of_crashing(engine, raw):
     result = engine.apply_action("ELAR", raw)
     assert not result.accepted
     assert result.reason_code in {"UNKNOWN_ACTION", "INVALID_PARAMETER"}
+
+
+def test_construction_queue_and_road_upgrade_schema_and_error_cases(engine):
+    state = engine.state
+    elar = state.countries["ELAR"]
+    maris = state.countries["MARIS"]
+    elar.treasury = 500.0
+
+    # Schema rejections for the 5 new actions
+    for action_type in ("PRIORITIZE_PROJECT", "PAUSE_PROJECT", "RESUME_PROJECT", "CANCEL_PROJECT"):
+        extra = engine.apply_action("ELAR", {"type": action_type, "project_id": "P000001", "extra": 1})
+        assert not extra.accepted and extra.reason_code == "INVALID_SCHEMA"
+        for bad_pid in ("", None, 123, True):
+            bad = engine.apply_action("ELAR", {"type": action_type, "project_id": bad_pid})
+            assert not bad.accepted and bad.reason_code == "INVALID_PARAMETER"
+
+    extra_road = engine.apply_action("ELAR", {
+        "type": "UPGRADE_ROAD", "tile": {"col": 14, "row": 10}, "target_tier": 2, "extra": 1,
+    })
+    assert not extra_road.accepted and extra_road.reason_code == "INVALID_SCHEMA"
+
+    for bad_tier in (0, 1, 4, -1, "2", True, 2.5):
+        bad = engine.apply_action("ELAR", {
+            "type": "UPGRADE_ROAD", "tile": {"col": 14, "row": 10}, "target_tier": bad_tier,
+        })
+        assert not bad.accepted and bad.reason_code == "INVALID_PARAMETER"
+
+    for bad_tile in (None, {"col": 14}, {"col": True, "row": 10}, {"col": "14", "row": 10}):
+        bad = engine.apply_action("ELAR", {"type": "UPGRADE_ROAD", "tile": bad_tile})
+        assert not bad.accepted and bad.reason_code == "INVALID_PARAMETER"
+
+    # Unknown and foreign project_id rejections are atomic
+    maris_res = engine.apply_action("MARIS", {"type": "BUILD", "tile": {"col": 56, "row": 18}, "building": "FARM"})
+    assert maris_res.accepted
+    foreign_pid = maris_res.effects["project_id"]
+    treasury_before = elar.treasury
+    for action_type in ("PRIORITIZE_PROJECT", "PAUSE_PROJECT", "RESUME_PROJECT", "CANCEL_PROJECT"):
+        for pid in ("P999999", foreign_pid):
+            rej = engine.apply_action("ELAR", {"type": action_type, "project_id": pid})
+            assert not rej.accepted and rej.reason_code == "UNKNOWN_PROJECT"
+    assert elar.treasury == treasury_before
+    assert len(maris.projects) == 1
+
+    # UPGRADE_ROAD runtime error cases
+    foreign_tile = maris.tiles[0]
+    rej_foreign = engine.apply_action("ELAR", {
+        "type": "UPGRADE_ROAD", "tile": {"col": foreign_tile[0], "row": foreign_tile[1]},
+    })
+    assert not rej_foreign.accepted and rej_foreign.reason_code == "TILE_NOT_OWNED"
+
+    non_road = next(coord for coord in elar.tiles if coord not in elar.roads and coord != elar.cities[0].center)
+    rej_noroad = engine.apply_action("ELAR", {
+        "type": "UPGRADE_ROAD", "tile": {"col": non_road[0], "row": non_road[1]},
+    })
+    assert not rej_noroad.accepted and rej_noroad.reason_code == "ROAD_NOT_FOUND"
+
+    elar.roads.add(non_road)
+    rej_tech = engine.apply_action("ELAR", {
+        "type": "UPGRADE_ROAD", "tile": {"col": non_road[0], "row": non_road[1]}, "target_tier": 2,
+    })
+    assert not rej_tech.accepted and rej_tech.reason_code == "TECHNOLOGY_REQUIRED"
+
+    elar.known_techs = sorted(set(elar.known_techs) | {"engineering", "steam_power"})
+    elar.treasury = 1.0
+    rej_poor = engine.apply_action("ELAR", {
+        "type": "UPGRADE_ROAD", "tile": {"col": non_road[0], "row": non_road[1]}, "target_tier": 2,
+    })
+    assert not rej_poor.accepted and rej_poor.reason_code == "INSUFFICIENT_TREASURY"
+
+    elar.treasury = 500.0
+    elar.road_levels[non_road] = 2
+    rej_downgrade = engine.apply_action("ELAR", {
+        "type": "UPGRADE_ROAD", "tile": {"col": non_road[0], "row": non_road[1]}, "target_tier": 2,
+    })
+    assert not rej_downgrade.accepted and rej_downgrade.reason_code == "ROAD_MAX_TIER"
+
+    started = engine.apply_action("ELAR", {
+        "type": "UPGRADE_ROAD", "tile": {"col": non_road[0], "row": non_road[1]}, "target_tier": 3,
+    })
+    assert started.accepted
+    dup = engine.apply_action("ELAR", {
+        "type": "UPGRADE_ROAD", "tile": {"col": non_road[0], "row": non_road[1]}, "target_tier": 3,
+    })
+    assert not dup.accepted and dup.reason_code == "BUILDING_CONFLICT"
 
 
 def test_trade_acceptance_insufficient_treasury_is_not_partial(engine):
@@ -642,3 +729,88 @@ def test_cross_border_road_requires_diplomatic_level():
     connected, denied, owners = road_connection_status(state, country_a, (0, 0))
     assert connected
     assert denied == []
+
+
+def test_build_farm_coexists_with_queued_road_upgrade(engine):
+    from core.construction import preview_building
+    from core.terrain import is_water
+
+    state = engine.state
+    elar = state.countries["ELAR"]
+    elar.treasury = 500.0
+    elar.known_techs = sorted(set(elar.known_techs) | {"engineering"})
+    coord = next(
+        c for c in elar.tiles
+        if state.world.tile(c)["land"]
+        and not is_water(state.world.tile(c))
+        and state.world.tile(c)["biome"] in state.config["buildings"]["FARM"]["allowed_biomes"]
+        and state.world.tile(c)["biome"] != "desert"
+        and c not in elar.buildings
+    )
+    elar.roads.add(coord)
+    up = engine.apply_action("ELAR", {
+        "type": "UPGRADE_ROAD", "tile": {"col": coord[0], "row": coord[1]}, "target_tier": 2,
+    })
+    assert up.accepted, up.reason_text
+    quote = preview_building(state, elar, coord, "FARM")
+    assert quote["valid"] is True, quote
+    farm = engine.apply_action("ELAR", {
+        "type": "BUILD", "tile": {"col": coord[0], "row": coord[1]}, "building": "FARM",
+    })
+    assert farm.accepted, farm.reason_text
+
+
+def test_building_preview_rejects_bool_coordinates():
+    from live_server import LiveSession
+
+    session = LiveSession(paused=True)
+    session.control("take_control", "ELAR")
+    actor = session.player_country
+    for bad_tile in (
+        {"col": True, "row": 10},
+        {"col": 14, "row": False},
+        {"col": "14", "row": 10},
+        {"col": 14.5, "row": 10},
+    ):
+        res = session.building_preview(actor, bad_tile, "FARM")
+        assert res["ok"] is False
+        assert res["code"] == "INVALID_PARAMETER"
+
+
+def test_validate_content_rejects_invalid_construction_and_labor(engine):
+    from copy import deepcopy
+    from core.content import ContentError, validate_content
+
+    base = deepcopy(engine.state.config)
+    validate_content(base)
+
+    bad_slots = deepcopy(base)
+    bad_slots["construction"]["base_slots"] = 5
+    bad_slots["construction"]["max_slots"] = 3
+    with pytest.raises(ContentError, match="max_slots"):
+        validate_content(bad_slots)
+
+    bad_refund = deepcopy(base)
+    bad_refund["construction"]["cancel_refund_ratio"] = 1.5
+    with pytest.raises(ContentError, match="cancel_refund_ratio"):
+        validate_content(bad_refund)
+
+    bad_tier_tech = deepcopy(base)
+    bad_tier_tech["construction"]["road_tiers"]["2"]["required_tech"] = "nonexistent_tech"
+    with pytest.raises(ContentError, match="required_tech"):
+        validate_content(bad_tier_tech)
+
+    bad_labor = deepcopy(base)
+    bad_labor["labor"]["workforce_ratio"] = 0.0
+    with pytest.raises(ContentError, match="workforce_ratio"):
+        validate_content(bad_labor)
+
+    bad_jobs = deepcopy(base)
+    bad_jobs["labor"]["building_jobs"]["FARM"] = True
+    with pytest.raises(ContentError, match="building_jobs"):
+        validate_content(bad_jobs)
+
+    bad_sector = deepcopy(base)
+    bad_sector["labor"]["sector_buildings"]["agriculture"].append("UNKNOWN_BUILDING")
+    with pytest.raises(ContentError, match="sector_buildings"):
+        validate_content(bad_sector)
