@@ -152,8 +152,13 @@ class Economy:
             + counts.get("IRRIGATION", 0) * 0.12
             + counts.get("GREAT_GRANARY", 0) * 0.20
         )
-        mining_buildings = 1.0 + counts.get("WORKSHOP", 0) * 0.15 + counts.get("GREAT_FORGE", 0) * 0.25
-        trade_buildings = 1.0 + counts.get("MARKET", 0) * 0.15
+        mining_buildings = (
+            1.0
+            + counts.get("WORKSHOP", 0) * 0.15
+            + counts.get("GREAT_FORGE", 0) * 0.25
+            + counts.get("FOUNDRY", 0) * 0.15
+        )
+        trade_buildings = 1.0 + counts.get("MARKET", 0) * 0.15 + counts.get("TRADE_PORT", 0) * 0.15
         food_factor = (
             self._labor_factor(country, "agriculture")
             * agriculture_technology
@@ -227,6 +232,30 @@ class Economy:
             tax_income *= security_tax_factor
         mine_income *= 1 + bonus(country, self.config, "mining")
         tax_income *= 1 + bonus(country, self.config, "tax")
+        cross_region_trade_income = 0.0
+        known_techs = set(getattr(country, "known_techs", ()))
+        trade_ports = counts.get("TRADE_PORT", 0)
+        if trade_pacts > 0 and (
+            "oceanic_navigation" in known_techs
+            or "mercantilism" in known_techs
+            or trade_ports > 0
+        ):
+            from worldgen import hex_distance
+            own_cap = self.state.capital_center(country.country_id)
+            port_mult = 1.0 + 0.25 * trade_ports
+            merc_mult = (1.25 if country.policy == "MERCANTILISM" else 1.0) * (
+                1.15 if "mercantilism" in known_techs else 1.0
+            )
+            for pact in self.state.pacts.values():
+                if pact["status"] != "ACTIVE" or pact.get("pact") != "TRADE":
+                    continue
+                if country.country_id not in (pact["sender"], pact["target"]):
+                    continue
+                partner = pact["target"] if pact["sender"] == country.country_id else pact["sender"]
+                partner_cap = self.state.capital_center(partner)
+                dist = hex_distance(own_cap, partner_cap) if own_cap and partner_cap else 10
+                cross_region_trade_income += 0.08 * (1.0 + min(2.0, dist / 15.0)) * port_mult * merc_mult
+            tax_income += cross_region_trade_income
         normal_tax = tax_income
         tax_income *= factor(self.state, country.country_id, "tax")
         account(self.state, country.country_id, "tax", normal_tax, tax_income)
@@ -329,6 +358,7 @@ class Economy:
             "export_loss_rate": export_loss_rate,
             "import_loss_rate": import_loss_rate,
             "tax_income": tax_income,
+            "cross_region_trade_income": cross_region_trade_income,
             "mine_income": mine_income,
             "upkeep": upkeep,
             "treasury_income": net_income,

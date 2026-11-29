@@ -232,6 +232,7 @@ def build_observation(state, country_id: str) -> dict[str, Any]:
             "road_rules": state.config["road_rules"],
             "research_tree": state.config["research_tree"],
             "policies": sorted(state.config["policies"]),
+            "policy_specs": state.config["policies"],
             "maximum_tax_rate": state.config["maximum_tax_rate"],
             "expansion": state.config["expansion"],
         },

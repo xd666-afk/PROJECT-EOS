@@ -271,6 +271,14 @@ def preview_building(
             "reason_code": "TECHNOLOGY_REQUIRED",
             "reason": f"{spec['label']} 需要 {required['field']} 达到 {required['level']} 级",
         }
+    req_tech = spec.get("required_tech")
+    if req_tech and req_tech not in getattr(country, "known_techs", ()):
+        tech_name = state.config.get("research_tree", {}).get(req_tech, {}).get("name", req_tech)
+        return {
+            "valid": False,
+            "reason_code": "TECHNOLOGY_REQUIRED",
+            "reason": f"{spec['label']} 需研究「{tech_name}」",
+        }
     if spec.get("requires_river") and not river_bank(state.world, coord):
         return {"valid": False, "reason_code": "REQUIRES_RIVER", "reason": f"{spec['label']} 必须建在临河岸上陆地"}
     limit = spec.get("max_per_country")

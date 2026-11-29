@@ -374,6 +374,13 @@ class RuleEngine:
                     "TECHNOLOGY_REQUIRED",
                     f"{building} 需要 {required['field']} 达到 {required['level']} 级",
                 )
+            required_tech = spec.get("required_tech")
+            if required_tech and required_tech not in getattr(country, "known_techs", ()):
+                tech_name = self.state.config.get("research_tree", {}).get(required_tech, {}).get("name", required_tech)
+                raise ActionRejected(
+                    "TECHNOLOGY_REQUIRED",
+                    f"{spec['label']} 需研究「{tech_name}」",
+                )
             if spec.get("requires_river") and not river_bank(self.state.world,coord):
                 raise ActionRejected("REQUIRES_RIVER", f"{building} 必须建在紧邻河流的岸上陆地")
             limit = spec.get("max_per_country")
@@ -564,8 +571,17 @@ class RuleEngine:
                 None if objective is None else (objective["col"], objective["row"]),
             )
         if action_type == "SET_POLICY":
+            policy_id = action["priority"]
+            policy_spec = self.state.config["policies"][policy_id]
+            required_tech = policy_spec.get("required_tech")
+            if required_tech and required_tech not in getattr(country, "known_techs", ()):
+                tech_name = self.state.config.get("research_tree", {}).get(required_tech, {}).get("name", required_tech)
+                raise ActionRejected(
+                    "TECHNOLOGY_REQUIRED",
+                    f"{policy_spec.get('label', policy_id)} 需研究「{tech_name}」",
+                )
             previous = country.policy
-            country.policy = action["priority"]
+            country.policy = policy_id
             return {"previous_policy": previous, "policy": country.policy}
         if action_type == "TRADE":
             if action["operation"] == "PROPOSE":
@@ -608,8 +624,30 @@ class RuleEngine:
         self.military.upkeep_daily()
         self.construction.advance_all()
         self.military.barracks_daily()
+        from core.society import era_info
         for country in self.state.countries.values():
+            before_era = era_info(
+                self.state.config,
+                min(country.technology.values(), default=1),
+                self.state.start_era_index,
+                country.known_techs,
+            )
             self.economy.advance_research(country)
+            after_era = era_info(
+                self.state.config,
+                min(country.technology.values(), default=1),
+                self.state.start_era_index,
+                country.known_techs,
+            )
+            if after_era["index"] > before_era["index"]:
+                self.state.record(
+                    "era_advanced",
+                    country_id=country.country_id,
+                    era_index=after_era["index"],
+                    era_id=after_era.get("id", ""),
+                    era_name=after_era["name"],
+                    era_short=after_era["short"],
+                )
         if self.state.weather.is_month_end(self.state.day_index):
             monthly = self.state.weather.complete_month(self.state.day_index)
             self.state.record("weather_month", **monthly)

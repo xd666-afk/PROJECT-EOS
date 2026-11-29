@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterable
 import math
 from typing import Any
 
@@ -514,10 +515,23 @@ def starting_era_for_year(config: dict[str, Any], astronomical_year: int) -> dic
 
 
 def era_info(
-    config: dict[str, Any], minimum_technology_level: int, start_era_index: int = 1
+    config: dict[str, Any],
+    minimum_technology_level: int,
+    start_era_index: int = 1,
+    known_techs: Iterable[str] = (),
 ) -> dict[str, Any]:
     current = config["eras"][0]
     for era in config["eras"]:
         if era["index"] <= start_era_index or minimum_technology_level >= era["min_tech_level"]:
             current = era
+    known = set(known_techs)
+    if known:
+        advanced = sorted(config.get("advanced_eras") or (), key=lambda item: item["index"])
+        for era in advanced:
+            req_all = set(era.get("required_all_techs") or ())
+            req_any = set(era.get("required_any_techs") or ())
+            if not req_all and not req_any:
+                continue
+            if (not req_all or req_all <= known) and (not req_any or bool(req_any & known)):
+                current = era
     return dict(current)

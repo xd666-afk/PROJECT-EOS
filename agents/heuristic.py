@@ -32,13 +32,30 @@ class HeuristicAgent(CountryAgent):
             PREFERENCES.get(profile_id, DEFAULT_PROFILES[profile_index])
         )
 
+    @staticmethod
+    def _known_techs(country: dict[str, Any]) -> set[str]:
+        known = country.get("known_techs")
+        if known is not None:
+            return set(known)
+        return set((country.get("research") or {}).get("known") or ())
+
+    @classmethod
+    def _spec_unlocked(cls, country: dict[str, Any], spec: dict[str, Any]) -> bool:
+        technology = country.get("technology", {})
+        requirement = spec.get("required_technology")
+        if requirement and technology.get(requirement["field"], 0) < requirement["level"]:
+            return False
+        req_tech = spec.get("required_tech")
+        if req_tech and req_tech not in cls._known_techs(country):
+            return False
+        return True
+
     def _recruit_choice(self, observation: dict[str, Any], profile: dict[str, Any], size: int) -> str | None:
         """Preferred type that is unlocked, below its cap and actually affordable."""
         rules = observation["rules"]
         units = rules.get("units", {})
         military = rules.get("military", {})
         country = observation["country"]
-        technology = country.get("technology", {})
         roster = country.get("army_units", {})
         # The engine raises the ceiling one garrison per barracks; the agent reads the same
         # number instead of the flat content-table floor, or it would stop recruiting early.
@@ -52,8 +69,7 @@ class HeuristicAgent(CountryAgent):
             order.append(default)
         for unit_id in order:
             spec = units[unit_id]
-            requirement = spec.get("required_technology")
-            if requirement and technology.get(requirement["field"], 0) < requirement["level"]:
+            if not self._spec_unlocked(country, spec):
                 continue
             if roster.get(unit_id, 0) + size > spec["max_count"]:
                 continue
@@ -307,7 +323,6 @@ class HeuristicAgent(CountryAgent):
             return []
         units = rules["units"]
         roster = country.get("army_units", {})
-        technology = country.get("technology", {})
         affordable = country["treasury"] >= wage * 30.0
         # A camp that has filled its fixed garrison, or a realm already at its field ceiling,
         # keeps paying the wage for nothing: the agent stops the book instead of stalling.
@@ -324,8 +339,7 @@ class HeuristicAgent(CountryAgent):
                 spec = units.get(unit_id)
                 if not spec:
                     continue
-                requirement = spec.get("required_technology")
-                if requirement and technology.get(requirement["field"], 0) < requirement["level"]:
+                if not self._spec_unlocked(country, spec):
                     continue
                 if roster.get(unit_id, 0) + 1 > spec["max_count"]:
                     continue
@@ -457,6 +471,9 @@ class HeuristicAgent(CountryAgent):
             policy = "TRADE"
         elif "discovery" in domestic_events:
             policy = "RESEARCH"
+        policy_specs = rules.get("policy_specs") or (rules["policies"] if isinstance(rules.get("policies"), dict) else {})
+        if policy in policy_specs and not self._spec_unlocked(country, policy_specs[policy]):
+            policy = "BALANCED"
         if country["policy"] != policy and len(actions) < 4:
             actions.append({"type": "SET_POLICY", "priority": policy})
 
@@ -673,8 +690,7 @@ class HeuristicAgent(CountryAgent):
         # realm grows. Nothing in the content table caps the count any more.
         want_barracks = profile.get("barracks", 0) + max(0, len(cities) - 1)
         if barracks and counts.get("BARRACKS", 0) < want_barracks:
-            requirement = barracks.get("required_technology") or {}
-            ready = technology.get(requirement.get("field", ""), 0) >= requirement.get("level", 0)
+            ready = self._spec_unlocked(country, barracks)
             wage = float((rules["military"].get("barracks") or {}).get("daily_cost", 0.0))
             # A camp is a bill that outlives its bricks: `daily_cost` leaves the treasury every
             # day one stands. The gate therefore asks whether this realm's daily balance feeds
@@ -720,6 +736,8 @@ class HeuristicAgent(CountryAgent):
             if country["food"] < country.get("food_capacity", 99999) - 50:
                 return "FARM"
             return "MINE"
+        if preferred != "ROAD" and preferred in rules["buildings"] and not self._spec_unlocked(country, rules["buildings"][preferred]):
+            return "FARM"
         return preferred
 
     @staticmethod

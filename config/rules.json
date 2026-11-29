@@ -316,6 +316,38 @@
         "level": 3
       },
       "max_per_country": 1
+    },
+    "FOUNDRY": {
+      "cost": 48.0,
+      "days": 65.0,
+      "label": "火炮工坊",
+      "allowed_biomes": [
+        "grassland",
+        "forest",
+        "savanna",
+        "steppe",
+        "wetland",
+        "desert",
+        "alpine",
+        "tundra"
+      ],
+      "required_tech": "gunpowder",
+      "max_per_country": 2
+    },
+    "TRADE_PORT": {
+      "cost": 52.0,
+      "days": 65.0,
+      "label": "远洋商港",
+      "allowed_biomes": [
+        "grassland",
+        "forest",
+        "savanna",
+        "steppe",
+        "wetland",
+        "desert"
+      ],
+      "required_tech": "oceanic_navigation",
+      "max_per_country": 2
     }
   },
   "units": {
@@ -467,6 +499,55 @@
       "terrain": {
         "forest": 0.7,
         "desert": 0.75,
+        "alpine": 0.65,
+        "tundra": 0.65
+      }
+    },
+    "MUSKETEER": {
+      "label": "火绳枪兵",
+      "color": "#d97757",
+      "power": 1.55,
+      "defense": 1.45,
+      "max_count": 5,
+      "cost": {
+        "treasury": 28.0,
+        "food": 4.5
+      },
+      "upkeep_per_day": 0.034,
+      "required_tech": "gunpowder",
+      "counters": {
+        "HEAVY_INFANTRY": 0.3,
+        "CAVALRY": 0.2,
+        "MILITIA": 0.25
+      },
+      "terrain": {
+        "grassland": 1.1,
+        "forest": 0.85,
+        "alpine": 0.85
+      }
+    },
+    "CANNON": {
+      "label": "攻城火炮",
+      "color": "#8c4a32",
+      "power": 1.8,
+      "defense": 0.7,
+      "max_count": 3,
+      "siege_multiplier": 2.2,
+      "wall_breach": 0.45,
+      "cost": {
+        "treasury": 48.0,
+        "food": 6.5
+      },
+      "upkeep_per_day": 0.048,
+      "required_tech": "siege_artillery",
+      "counters": {
+        "HEAVY_INFANTRY": 0.35,
+        "SIEGE": 0.3,
+        "CAVALRY": -0.3
+      },
+      "terrain": {
+        "forest": 0.7,
+        "desert": 0.8,
         "alpine": 0.65,
         "tundra": 0.65
       }
@@ -656,7 +737,9 @@
       "INDUSTRY": 0.0,
       "RESEARCH": 1.0,
       "TRADE": 2.0,
-      "AUSTERITY": -2.0
+      "AUSTERITY": -2.0,
+      "CENTRALIZATION": 4.0,
+      "MERCANTILISM": 2.0
     },
     "building_bonus": {
       "TEMPLE": 8.0,
@@ -805,6 +888,33 @@
       "min_tech_level": 6,
       "max_astronomical_year": null,
       "baseline": 6
+    }
+  ],
+  "advanced_eras": [
+    {
+      "index": 7,
+      "id": "early_modern_age",
+      "name": "火药与大航海前夜",
+      "short": "时代 VII · 大航海前夜",
+      "min_tech_level": 6,
+      "required_any_techs": [
+        "gunpowder",
+        "siege_artillery",
+        "oceanic_navigation",
+        "centralization",
+        "mercantilism"
+      ],
+      "required_all_techs": []
+    },
+    {
+      "index": 8,
+      "id": "modern_engineering",
+      "name": "现代工程文明",
+      "short": "现代工程",
+      "min_tech_level": 6,
+      "required_all_techs": [
+        "modern_engineering"
+      ]
     }
   ],
   "tech_tree": {
@@ -1007,6 +1117,26 @@
       "research": 0.95,
       "tax": 1.15,
       "stability": -2.0
+    },
+    "CENTRALIZATION": {
+      "label": "中央集权",
+      "required_tech": "centralization",
+      "food": 0.96,
+      "mining": 1.08,
+      "construction": 1.18,
+      "research": 1.05,
+      "tax": 1.18,
+      "stability": 4.0
+    },
+    "MERCANTILISM": {
+      "label": "重商主义",
+      "required_tech": "mercantilism",
+      "food": 0.95,
+      "mining": 1.12,
+      "construction": 1.05,
+      "research": 1.05,
+      "tax": 1.28,
+      "stability": 2.0
     }
   },
   "research_fields": [
@@ -1483,10 +1613,80 @@
         "research": 0.25
       }
     },
+    "gunpowder": {
+      "name": "火药与火器",
+      "branch": "industry",
+      "tier": 6,
+      "requires": [
+        "mechanics",
+        "iron"
+      ],
+      "cost": 95,
+      "effect": "进入火药时代前夜；为火绳枪兵与攻城火炮奠定基础",
+      "bonuses": {}
+    },
+    "siege_artillery": {
+      "name": "攻城火炮",
+      "branch": "industry",
+      "tier": 7,
+      "requires": [
+        "gunpowder",
+        "manufacturing"
+      ],
+      "cost": 115,
+      "effect": "矿业生产力 +5%；掌握火炮铸造与重炮攻城体系",
+      "bonuses": {
+        "mining_productivity": 0.05
+      }
+    },
+    "oceanic_navigation": {
+      "name": "航海罗盘与远洋商路",
+      "branch": "transport",
+      "tier": 6,
+      "requires": [
+        "caravans",
+        "surveying"
+      ],
+      "cost": 95,
+      "effect": "道路造价与工期 -5%；支持远洋与跨区域商路",
+      "bonuses": {
+        "road_discount": 0.05
+      }
+    },
+    "centralization": {
+      "name": "中央集权制度",
+      "branch": "statecraft",
+      "tier": 6,
+      "requires": [
+        "bureaucracy",
+        "civil_service"
+      ],
+      "cost": 100,
+      "effect": "税收 +8%，建造队列 +1；奠定中央集权治理基础",
+      "bonuses": {
+        "tax": 0.08,
+        "construction_slots": 1
+      }
+    },
+    "mercantilism": {
+      "name": "重商主义",
+      "branch": "statecraft",
+      "tier": 7,
+      "requires": [
+        "credit",
+        "trade_networks"
+      ],
+      "cost": 110,
+      "effect": "税收 +10%，矿业产出 +8%；奠定重商主义经济政策基础",
+      "bonuses": {
+        "tax": 0.1,
+        "mining": 0.08
+      }
+    },
     "steam_power": {
       "name": "蒸汽动力",
       "branch": "industry",
-      "tier": 7,
+      "tier": 8,
       "requires": [
         "universities",
         "mechanics"
@@ -1503,7 +1703,7 @@
     "modern_engineering": {
       "name": "现代道路工程",
       "branch": "transport",
-      "tier": 8,
+      "tier": 9,
       "requires": [
         "steam_power",
         "credit",
@@ -1518,7 +1718,7 @@
     "alpine_engineering": {
       "name": "高寒与隧道工程",
       "branch": "transport",
-      "tier": 9,
+      "tier": 10,
       "requires": [
         "modern_engineering"
       ],
@@ -1532,7 +1732,7 @@
     "arid_engineering": {
       "name": "干旱地区工程",
       "branch": "food",
-      "tier": 9,
+      "tier": 10,
       "requires": [
         "modern_engineering",
         "crop_rotation"
@@ -1601,7 +1801,9 @@
       "TEMPLE": 250,
       "BARRACKS": 300,
       "WALL": 250,
-      "CITY_WALLS": 250
+      "CITY_WALLS": 250,
+      "FOUNDRY": 800,
+      "TRADE_PORT": 600
     },
     "sector_buildings": {
       "agriculture": [
@@ -1611,9 +1813,10 @@
         "GREAT_GRANARY"
       ],
       "mining": [
+        "FOUNDRY",
+        "GREAT_FORGE",
         "MINE",
-        "WORKSHOP",
-        "GREAT_FORGE"
+        "WORKSHOP"
       ]
     }
   }

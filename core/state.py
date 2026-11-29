@@ -418,10 +418,14 @@ def stall_label(code: str) -> str:
 
 
 def unit_unlocked(country: "CountryState", unit_id: str, config: dict[str, Any]) -> bool:
-    requirement = config["units"][unit_id].get("required_technology")
-    if requirement is None:
-        return True
-    return country.technology.get(requirement["field"], 0) >= requirement["level"]
+    spec = config["units"][unit_id]
+    requirement = spec.get("required_technology")
+    if requirement is not None and country.technology.get(requirement["field"], 0) < requirement["level"]:
+        return False
+    req_tech = spec.get("required_tech")
+    if req_tech and req_tech not in getattr(country, "known_techs", ()):
+        return False
+    return True
 
 
 def barracks_target(country: "CountryState", army: ArmyState, config: dict[str, Any]) -> str:
@@ -542,11 +546,16 @@ def recruit_options(country: "CountryState", config: dict[str, Any]) -> list[dic
         treasury_cost = float(spec["cost"]["treasury"])
         food_cost = float(spec["cost"]["food"])
         requirement = spec.get("required_technology")
+        req_tech = spec.get("required_tech")
         # Stated in the order Military.recruit checks its gates, so the reason a row gives
         # is the reason an order of `batch` units would actually be refused for.
         if not unit_unlocked(country, unit_id, config):
-            branch = config["tech_tree"][requirement["field"]]["label"]
-            reason = f"需「{branch}」{requirement['level']} 级"
+            if requirement is not None and country.technology.get(requirement["field"], 0) < requirement["level"]:
+                branch = config["tech_tree"][requirement["field"]]["label"]
+                reason = f"需「{branch}」{requirement['level']} 级"
+            else:
+                tech_name = config.get("research_tree", {}).get(req_tech, {}).get("name", req_tech)
+                reason = f"需研究「{tech_name}」"
         elif cap - country.army_strength <= 0:
             reason = "全国编制已满"
         elif unit_room <= 0:
@@ -576,6 +585,7 @@ def recruit_options(country: "CountryState", config: dict[str, Any]) -> list[dic
             "batch": batch,
             "unlocked": unit_unlocked(country, unit_id, config),
             "required_technology": requirement,
+            "required_tech": req_tech,
             "reason": reason,
             "can_recruit": reason == "可招募",
         })
@@ -653,9 +663,19 @@ def siege_ledger(countries: dict[str, "CountryState"], defender: "CountryState",
     besieging = siege_besiegers(attacker, city, config, listed=list(siege["armies"]), at=at)
     garrisoned = siege_defenders(defender, city, config)
     walls = defender.buildings.get(city.center) == "WALL"
-    attack_value = sum(roster_value(army.units, config, "power") for army in besieging)
+    units_table = config.get("units", {})
+    attack_value = 0.0
+    breach_total = 0.0
+    for army in besieging:
+        for unit_id, count in army.units.items():
+            spec = units_table.get(unit_id, {})
+            siege_mult = float(spec.get("siege_multiplier", 1.0))
+            attack_value += count * float(spec.get("power", 1.0)) * siege_mult
+            breach_total += count * float(spec.get("wall_breach", 0.0))
     defense_value = sum(roster_value(army.units, config, "defense") for army in garrisoned)
-    defense_value += float(table["wall_bonus"]) if walls else 0.0
+    if walls:
+        wall_reduction = min(0.75, max(0.0, breach_total))
+        defense_value += float(table["wall_bonus"]) * (1.0 - wall_reduction)
     total = attack_value + defense_value
     # Nobody around the wall is not an unopposed blockade: the ledger quotes a stalled
     # siege, and the settlement that reads it lifts the blockade instead of advancing it.
@@ -1344,7 +1364,12 @@ class GameState:
 
         from core.technology import snapshot as research_snapshot
         country_eras = {
-            country_id: ({"index": 7, "name": "现代工程文明", "short": "现代工程", "min_tech_level": 6} if "modern_engineering" in country.known_techs else era_info(self.config, min(country.technology.values()), self.start_era_index))
+            country_id: era_info(
+                self.config,
+                min(country.technology.values(), default=1),
+                self.start_era_index,
+                country.known_techs,
+            )
             for country_id, country in self.countries.items()
         }
         world_era = max(country_eras.values(), key=lambda era: era["index"])
@@ -1569,7 +1594,7 @@ class GameState:
         state.config = _merge_defaults(default_config, data["rules"])
         # Content/schema updates (tech names, eras, building prerequisites) must come
         # from the current rules so old saves do not keep a superseded tech tree.
-        for content_key in ("rules_version", "tech_tree", "research_tree", "road_rules", "eras", "research_fields", "buildings", "units"):
+        for content_key in ("rules_version", "tech_tree", "research_tree", "road_rules", "eras", "advanced_eras", "research_fields", "buildings", "units"):
             if content_key in default_config:
                 state.config[content_key] = deepcopy(default_config[content_key])
         validate_content(state.config, {tile["biome"] for tile in world.tiles.values()})

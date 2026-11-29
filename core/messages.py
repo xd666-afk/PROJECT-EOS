@@ -189,6 +189,13 @@ def _messages_for_event(state, event: dict[str, Any]) -> list[dict[str, Any]]:
             "country_id": cid, "priority": 48, "title": "研究进展", "mood": "沉稳",
             "text": f"研究有了进展：{field}到了{event.get('level')}级。下一步要把它变成实际能力。",
         }]
+    if kind == "era_advanced":
+        cid = event.get("country_id")
+        era_name = event.get("era_name") or event.get("era_short") or "新时代"
+        return [{
+            "country_id": cid, "priority": 86, "title": "时代演进", "mood": "振奋",
+            "text": f"我国已迈入「{era_name}」，器物、制度与国势皆已翻开新篇。",
+        }]
     if kind == "food_shortage":
         cid = event.get("country_id")
         return [{

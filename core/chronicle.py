@@ -24,7 +24,9 @@ ERAS = tuple(ERA_LEXICON["eras"])
 # These are editorial boundaries, not new simulation eras or tech prerequisites.
 TECH_ERAS = {
     "iron": 1, "laws": 1, "masonry_bridges": 2, "civil_service": 2,
-    "manufacturing": 3, "universities": 4, "steam_power": 5,
+    "manufacturing": 3, "gunpowder": 3, "siege_artillery": 3,
+    "oceanic_navigation": 3, "centralization": 3, "mercantilism": 3,
+    "universities": 4, "steam_power": 5,
 }
 CAMPAIGN = {
     "battle", "war_declared", "peace_accepted", "peace_signed", "peace_treaty",
@@ -323,7 +325,12 @@ def extract_fact_cards(
         key = (day, seq)
         if key in transitions:
             label = ERA_LEXICON["eras"][ERAS[transitions[key]]]["label"]
-            detail = f"{name}完成「{event['name']}」的研究。" if kind == "research_completed" and event.get("name") else f"{name}的时代变更已记入日志。"
+            if kind == "research_completed" and event.get("name"):
+                detail = f"{name}完成「{event['name']}」的研究。"
+            elif kind == "era_advanced" and event.get("era_name"):
+                detail = f"{name}步入「{event['era_name']}」。"
+            else:
+                detail = f"{name}的时代变更已记入日志。"
             add("era_transition", "landmark", day, day, [cid], {"era": label, "technology": event.get("name")},
                 f"{detail}编年史自此采用「{label}」。", seq, sequence=seq)
         elif kind == "research_completed":

@@ -109,6 +109,24 @@ class Military:
     def unlocked(self, country, unit_id: str) -> bool:
         return unit_unlocked(country, unit_id, self.state.config)
 
+    def _require_unit_unlocked(self, country, unit_id: str) -> None:
+        if self.unlocked(country, unit_id):
+            return
+        spec = self.units[unit_id]
+        requirement = spec.get("required_technology")
+        if requirement is not None and country.technology.get(requirement["field"], 0) < requirement["level"]:
+            branch = self.state.config["tech_tree"][requirement["field"]]["label"]
+            raise ActionRejected(
+                "TECHNOLOGY_REQUIRED",
+                f"{spec['label']} 需要{branch}达到 {requirement['level']} 级",
+            )
+        req_tech = spec.get("required_tech")
+        tech_name = self.state.config.get("research_tree", {}).get(req_tech, {}).get("name", req_tech)
+        raise ActionRejected(
+            "TECHNOLOGY_REQUIRED",
+            f"{spec['label']} 需研究「{tech_name}」",
+        )
+
     def _army_of(self, country, army_id: str | None):
         """Resolve an optional army handle; omitting it means the strongest field army."""
         if army_id is None:
@@ -131,13 +149,7 @@ class Military:
         country = self.state.countries[actor]
         army = self._army_of(country, army_id)
         spec = self.units[unit_id]
-        if not self.unlocked(country, unit_id):
-            requirement = spec["required_technology"]
-            branch = self.state.config["tech_tree"][requirement["field"]]["label"]
-            raise ActionRejected(
-                "TECHNOLOGY_REQUIRED",
-                f"{spec['label']} 需要{branch}达到 {requirement['level']} 级",
-            )
+        self._require_unit_unlocked(country, unit_id)
         if country.army_strength + amount > self._field_cap(country):
             raise ActionRejected("ARMY_LIMIT", "军队规模达到上限")
         if country.army_units.get(unit_id, 0) + amount > spec["max_count"]:
@@ -1356,13 +1368,7 @@ class Military:
         army = self._army_of(country, army_id)
         if army is None:
             raise ActionRejected("NO_ARMY", "国家还没有军队可以下令")
-        if not self.unlocked(country, unit_id):
-            requirement = self.units[unit_id]["required_technology"]
-            branch = self.state.config["tech_tree"][requirement["field"]]["label"]
-            raise ActionRejected(
-                "TECHNOLOGY_REQUIRED",
-                f"{self.units[unit_id]['label']} 需要{branch}达到 {requirement['level']} 级",
-            )
+        self._require_unit_unlocked(country, unit_id)
         army.preferred_unit = unit_id
         self.state.record(
             "recruit_unit_changed", country_id=actor, army_id=army.army_id, unit=unit_id,

@@ -14,6 +14,18 @@ BIOME_KEYS_FALLBACK = frozenset({
     "desert", "alpine", "tundra", "ocean", "rainforest", "mountain",
 })
 POLICY_FACTORS = frozenset({"food", "mining", "construction", "research", "tax", "stability"})
+POLICY_OPTIONAL_NUMERIC = frozenset({
+    "mobilization_bonus",
+    "construction_slots",
+    "corruption_factor",
+    "city_security_penalty",
+    "unrest_chance_bonus",
+    "tariff_bonus",
+    "partner_yield_penalty",
+    "trade_relation_gain_factor",
+    "monthly_relation_drift",
+})
+POLICY_KEYS = POLICY_FACTORS | POLICY_OPTIONAL_NUMERIC | frozenset({"label", "required_tech"})
 WORKER_FIELDS = ("agriculture", "mining", "construction")
 MILITARY_NUMERIC = (
     "maximum_strength", "recruit_batch_max",
@@ -80,10 +92,20 @@ def _technology(requirement: Any, fields: list[str], max_level: int, where: str)
     )
 
 
+def _tech_node(requirement: Any, tree: dict[str, Any], where: str) -> None:
+    if requirement is None:
+        return
+    _require(
+        isinstance(requirement, str) and requirement in tree,
+        f"{where} 的 required_tech 引用未知研究 {requirement!r}",
+    )
+
+
 def _validate_buildings(config: dict[str, Any], fields: list[str], max_level: int) -> None:
     buildings = config["buildings"]
     _require(isinstance(buildings, dict) and buildings, "buildings 必须是非空对象")
     biomes = _biomes(config)
+    tree = config.get("research_tree", {})
     for building_id, spec in buildings.items():
         where = f"建筑 {building_id}"
         _require(isinstance(building_id, str) and building_id == building_id.upper(), f"{where} 的 id 必须是大写字母")
@@ -97,14 +119,16 @@ def _validate_buildings(config: dict[str, Any], fields: list[str], max_level: in
         _require(not unknown, f"{where} 引用未知地形 {unknown}")
         _require(len(set(allowed)) == len(allowed), f"{where} 的 allowed_biomes 有重复")
         _technology(spec.get("required_technology"), fields, max_level, where)
+        _tech_node(spec.get("required_tech"), tree, where)
         _require(spec.get("requires_river", False) in (True, False), f"{where} 的 requires_river 必须是布尔值")
+        _require(isinstance(spec.get("requires_coast", False), bool), f"{where} 的 requires_coast 必须是布尔值")
         _require(spec.get("on_city_center", False) in (True, False), f"{where} 的 on_city_center 必须是布尔值")
         limit = spec.get("max_per_country")
         if limit is not None:
             _require(isinstance(limit, int) and limit >= 1, f"{where} 的 max_per_country 必须是正整数")
         unknown_keys = set(spec) - {
-            "label", "cost", "days", "allowed_biomes", "required_technology",
-            "requires_river", "max_per_country", "on_city_center",
+            "label", "cost", "days", "allowed_biomes", "required_technology", "required_tech",
+            "requires_river", "requires_coast", "max_per_country", "on_city_center",
         }
         _require(not unknown_keys, f"{where} 含未使用的键 {sorted(unknown_keys)}")
 
@@ -149,6 +173,7 @@ def _validate_units(config: dict[str, Any], fields: list[str], max_level: int) -
     units = config["units"]
     _require(isinstance(units, dict) and units, "units 必须是非空对象")
     biomes = _biomes(config)
+    tree = config.get("research_tree", {})
     for unit_id, spec in units.items():
         where = f"兵种 {unit_id}"
         _require(isinstance(unit_id, str) and unit_id == unit_id.upper(), f"{where} 的 id 必须是大写字母")
@@ -165,6 +190,11 @@ def _validate_units(config: dict[str, Any], fields: list[str], max_level: int) -
         _number(cost.get("food"), f"{where} cost.food", low=0.0)
         _number(spec.get("upkeep_per_day"), f"{where} upkeep_per_day", low=0.0)
         _technology(spec.get("required_technology"), fields, max_level, where)
+        _tech_node(spec.get("required_tech"), tree, where)
+        if spec.get("siege_multiplier") is not None:
+            _number(spec["siege_multiplier"], f"{where} siege_multiplier", low=0.5, high=10.0)
+        if spec.get("wall_breach") is not None:
+            _number(spec["wall_breach"], f"{where} wall_breach", low=0.0, high=1.0)
         counters = spec.get("counters", {})
         _require(isinstance(counters, dict), f"{where} 的 counters 必须是对象")
         for rival in counters:
@@ -178,18 +208,23 @@ def _validate_units(config: dict[str, Any], fields: list[str], max_level: int) -
             _number(terrain[biome], f"{where} 地形 {biome} 修正", low=0.0)
         unknown_keys = set(spec) - {
             "label", "color", "power", "defense", "max_count", "cost",
-            "upkeep_per_day", "required_technology", "counters", "terrain",
+            "upkeep_per_day", "required_technology", "required_tech", "counters", "terrain",
+            "siege_multiplier", "wall_breach",
         }
         _require(not unknown_keys, f"{where} 含未使用的键 {sorted(unknown_keys)}")
     military = config["military"]
     default_unit = military.get("default_unit")
     _require(default_unit in units, f"military.default_unit {default_unit!r} 不在 units 表中")
     _require(
-        units[default_unit].get("required_technology") is None,
+        units[default_unit].get("required_technology") is None
+        and units[default_unit].get("required_tech") is None,
         f"military.default_unit {default_unit!r} 不能有科技前置",
     )
     _require(
-        any(spec.get("required_technology") is None for spec in units.values()),
+        any(
+            spec.get("required_technology") is None and spec.get("required_tech") is None
+            for spec in units.values()
+        ),
         "units 至少需要一个无科技前置的兵种",
     )
 
@@ -264,8 +299,11 @@ def _validate_military(config: dict[str, Any]) -> None:
              "military.barracks.stall_notice_days 必须是正整数")
     fallback = barracks["default_unit"]
     _require(fallback in config["units"], f"military.barracks.default_unit {fallback!r} 不在 units 表中")
-    _require(config["units"][fallback].get("required_technology") is None,
-             f"military.barracks.default_unit {fallback!r} 不能有科技前置，否则停募时没有兜底兵种")
+    _require(
+        config["units"][fallback].get("required_technology") is None
+        and config["units"][fallback].get("required_tech") is None,
+        f"military.barracks.default_unit {fallback!r} 不能有科技前置，否则停募时没有兜底兵种",
+    )
     siege = military.get("siege")
     _require(isinstance(siege, dict) and siege, "military.siege 必须是非空对象")
     _require(set(siege) == set(SIEGE_KEYS),
@@ -398,6 +436,54 @@ def _validate_eras(config: dict[str, Any], max_level: int) -> None:
     _require(eras[-1]["max_astronomical_year"] is None, "最后一个时代的 max_astronomical_year 必须是 null")
 
 
+def _validate_advanced_eras(config: dict[str, Any], max_level: int) -> None:
+    advanced = config.get("advanced_eras")
+    if advanced is None:
+        return
+    _require(isinstance(advanced, list), "advanced_eras 必须是列表")
+    if not advanced:
+        return
+    tree = config.get("research_tree", {})
+    prev_index = len(config["eras"])
+    seen_ids: set[str] = set()
+    allowed_keys = {
+        "index", "id", "name", "short", "min_tech_level",
+        "required_any_techs", "required_all_techs",
+    }
+    for era in advanced:
+        _require(isinstance(era, dict), "advanced_eras 条目必须是对象")
+        unknown = set(era) - allowed_keys
+        _require(not unknown, f"advanced_eras {era.get('id')!r} 含未知键 {sorted(unknown)}")
+        idx = era.get("index")
+        _require(
+            isinstance(idx, int) and not isinstance(idx, bool) and idx > prev_index,
+            f"advanced_eras 的 index {idx!r} 必须严格递增且大于 {prev_index}",
+        )
+        prev_index = idx
+        era_id = era.get("id")
+        _require(isinstance(era_id, str) and bool(era_id), f"advanced_eras {idx} 缺少 id")
+        _require(era_id not in seen_ids, f"advanced_eras 的 id {era_id!r} 重复")
+        seen_ids.add(era_id)
+        for text_key in ("name", "short"):
+            val = era.get(text_key)
+            _require(isinstance(val, str) and bool(val), f"advanced_eras {era_id} 缺少 {text_key}")
+        min_level = era.get("min_tech_level")
+        _require(
+            isinstance(min_level, int) and not isinstance(min_level, bool) and 1 <= min_level <= max_level,
+            f"advanced_eras {era_id} 的 min_tech_level {min_level!r} 超出 1-{max_level}",
+        )
+        for req_key in ("required_any_techs", "required_all_techs"):
+            if req_key not in era:
+                continue
+            reqs = era[req_key]
+            _require(isinstance(reqs, list), f"advanced_eras {era_id} 的 {req_key} 必须是列表")
+            for tech_id in reqs:
+                _require(
+                    isinstance(tech_id, str) and tech_id in tree,
+                    f"advanced_eras {era_id} 的 {req_key} 引用未知研究 {tech_id!r}",
+                )
+
+
 def _validate_city_tables(config: dict[str, Any]) -> None:
     zones = config["city_zones"]
     _require(isinstance(zones, dict) and zones, "city_zones 必须是非空对象")
@@ -427,11 +513,20 @@ def _validate_city_tables(config: dict[str, Any]) -> None:
 def _validate_policies_and_workers(config: dict[str, Any]) -> None:
     policies = config["policies"]
     _require(isinstance(policies, dict) and policies, "policies 必须是非空对象")
+    tree = config.get("research_tree", {})
     for policy_id, spec in policies.items():
-        _require(set(spec) <= POLICY_FACTORS, f"国策 {policy_id} 含未知因子键 {sorted(set(spec) - POLICY_FACTORS)}")
+        _require(isinstance(spec, dict), f"国策 {policy_id} 必须是对象")
+        _require(set(spec) <= POLICY_KEYS, f"国策 {policy_id} 含未知因子键 {sorted(set(spec) - POLICY_KEYS)}")
         for key, value in spec.items():
-            # stability is an additive delta and may be negative; the rest are multipliers.
-            _number(value, f"国策 {policy_id} 的 {key}", low=None if key == "stability" else 0.0)
+            if key == "label":
+                _require(isinstance(value, str) and bool(value), f"国策 {policy_id} 的 label 必须是非空字符串")
+            elif key == "required_tech":
+                _tech_node(value, tree, f"国策 {policy_id}")
+            elif key in {"stability", "monthly_relation_drift"}:
+                # stability and monthly_relation_drift are additive deltas and may be negative.
+                _number(value, f"国策 {policy_id} 的 {key}", low=None)
+            else:
+                _number(value, f"国策 {policy_id} 的 {key}", low=0.0)
     bonus = config["stability"].get("policy_bonus")
     _require(isinstance(bonus, dict) and set(bonus) == set(policies),
              "stability.policy_bonus 必须覆盖全部 policies")
@@ -628,6 +723,7 @@ def validate_content(config: dict[str, Any], world_biomes: set[str] | None = Non
     _validate_military(config)
     _validate_movement(config, world_biomes or set())
     _validate_eras(config, max_level)
+    _validate_advanced_eras(config, max_level)
     _validate_city_tables(config)
     _validate_policies_and_workers(config)
     _validate_victory(config)

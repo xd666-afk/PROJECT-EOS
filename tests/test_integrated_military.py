@@ -73,7 +73,7 @@ def test_server_opens_bundled_save_with_military_and_water_snapshot(monkeypatch,
         snapshot = session.snapshot()
         assert snapshot["day"] == 0
         assert len(snapshot["countries"]) == 4
-        assert len(snapshot["unit_specs"]) == 6
+        assert len(snapshot["unit_specs"]) == 8
         assert snapshot["road_connection_level"] == 3
         assert session.world_payload()["metadata"]["terrain_mode"] == "hex_fill"
     finally:
