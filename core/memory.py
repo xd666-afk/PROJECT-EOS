@@ -152,10 +152,13 @@ def evolve_personality(country: Any, current_day: int) -> tuple[str, bool]:
         if strength <= 1e-6:
             continue
         axis = MEMORY_SPECS[entry["tag"]]["personality_axis"]
+        # Only traumatic/landmark memories (feuds, triumphs, famines, treaty breaches) strongly shift personality;
+        # routine gifts/pacts exert gentle drift so warlords do not flip to pacifist from a single treaty.
+        drift_scale = 0.2 if entry["tag"] in {"aid_gratitude", "long_ally"} else 1.0
         if axis == "aggressive":
-            aggression_score += strength
+            aggression_score += strength * drift_scale
         elif axis == "conservative":
-            caution_score += strength
+            caution_score += strength * drift_scale
 
     net = aggression_score - caution_score
     target = current

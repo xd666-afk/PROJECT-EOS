@@ -13,6 +13,22 @@
   --accent:#d6aa5d; --good:#82bd91; --warn:#dda665; --bad:#db867c; --blue:#6bacc1;
   --shadow:0 18px 52px #0008;
 }
+:root[data-era-theme="era-bronze"]{
+  --bg:#091418; --shell:#0d1c22; --panel:#12252c; --panel-2:#172f38; --panel-3:#1c3944;
+  --line:#2e474f; --line-2:#45636b; --blue:#6eaeb8;
+}
+:root[data-era-theme="era-classical"]{
+  --bg:#08141f; --shell:#0c1b29; --panel:#102435; --panel-2:#162e42; --panel-3:#1b384f;
+  --line:#2b465c; --line-2:#43657f; --blue:#72b4d9;
+}
+:root[data-era-theme="era-medieval"]{
+  --bg:#0d121a; --shell:#121923; --panel:#17212e; --panel-2:#1e2b3b; --panel-3:#243447;
+  --line:#344457; --line-2:#4c6178; --blue:#78a4c7;
+}
+:root[data-era-theme="era-early-modern"]{
+  --bg:#070f1c; --shell:#0b1628; --panel:#101f36; --panel-2:#152845; --panel-3:#1b3356;
+  --line:#2d4869; --line-2:#4a6b8f; --blue:#5ab8cf; --warn:#e8a756;
+}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%;overflow:hidden}
@@ -1122,24 +1138,29 @@ const BUILD_NAMES={FARM:'农田',MINE:'矿场',ROAD:'道路',GRANARY:'粮仓',IR
   GREAT_FORGE:'大工坊',GREAT_LIBRARY:'大书库',BARRACKS:'兵营',WALL:'城墙',FOUNDRY:'火炮工坊',TRADE_PORT:'远洋商港'};
 const BUILD_COLORS={FARM:'#d9b268',MINE:'#b7a18a',ROAD:'#8da4a7',GRANARY:'#c7b36c',
   IRRIGATION:'#67a7a3',WORKSHOP:'#b89a7a',LIBRARY:'#829bc3',MARKET:'#c1a05a',TEMPLE:'#ad8fbe',
-  GREAT_GRANARY:'#f5d67d',GREAT_FORGE:'#e0b279',GREAT_LIBRARY:'#9db8e8',BARRACKS:'#bb9470',WALL:'#a5aaa5'};
+  GREAT_GRANARY:'#f5d67d',GREAT_FORGE:'#e0b279',GREAT_LIBRARY:'#9db8e8',BARRACKS:'#bb9470',WALL:'#a5aaa5',
+  FOUNDRY:'#d97757',TRADE_PORT:'#5ab8cf'};
 const BUILD_ICON={FARM:'farm',MINE:'mine',ROAD:'road',GRANARY:'granary',
   IRRIGATION:'irrigation',WORKSHOP:'workshop',LIBRARY:'library',MARKET:'market',TEMPLE:'temple',
   GREAT_GRANARY:'great_granary',GREAT_FORGE:'great_forge',GREAT_LIBRARY:'great_library',
-  BARRACKS:'buildings/barracks',WALL:'buildings/palisade_walls'};
+  BARRACKS:'buildings/barracks',WALL:'buildings/palisade_walls',
+  FOUNDRY:'buildings/foundry',TRADE_PORT:'buildings/trade_port'};
+const UNIT_ICON={MUSKETEER:'units/musketeer',CANNON:'units/cannon'};
 const ZONE_ICON={residential:'city_center',farm:'farm',industry:'quarry',
   commerce:'commercial_hub',scholar:'academy'};
 const ICONS={};
 for(const name of ['farm','mine','road','granary','irrigation','workshop',
   'library','market','temple','great_granary','great_forge','great_library',
-  'palace','city_center','military_camp','buildings/barracks','buildings/palisade_walls']){
+  'palace','city_center','military_camp','buildings/barracks','buildings/palisade_walls',
+  'buildings/foundry','buildings/trade_port','units/musketeer','units/cannon']){
   const image=new Image();image.src='/assets/icons/'+name+'.png';
   image.onload=()=>{if(WORLD)render(true);};
   ICONS[name]=image;
 }
 const COUNTRY_COLORS={ELAR:'#e7b45f',MARIS:'#63b1c9',VAYR:'#d97f75',SAHAR:'#b98bcb'};
 const POLICY_LABELS={BALANCED:'均衡施政',AGRICULTURE:'农业优先',INDUSTRY:'工业优先',
-  RESEARCH:'学术优先',TRADE:'贸易优先',AUSTERITY:'紧缩政策'};
+  RESEARCH:'学术优先',TRADE:'贸易优先',AUSTERITY:'紧缩政策',
+  CENTRALIZATION:'中央集权',MERCANTILISM:'重商主义'};
 const RESEARCH_LABELS={bronze_metallurgy:'科技',writing:'政治',agriculture:'经济'};
 const PERSONALITY_LABELS={aggressive:'激进',neutral:'中立',conservative:'保守'};
 const PERSONALITY_DESC={aggressive:'扩张、军备与威慑优先',neutral:'粮食、财政、军备与外交均衡',conservative:'粮食、稳定、防御与外交优先'};
@@ -2328,10 +2349,21 @@ function updateMapLegend(){
 function nextPlanning(){
   return STATE?1:0;
 }
+function eraThemeKey(era){
+  const idx=Number(era?.index||1);
+  if(idx>=7)return 'era-early-modern';
+  if(idx>=5)return 'era-medieval';
+  if(idx>=3)return 'era-classical';
+  return 'era-bronze';
+}
+function applyEraTheme(era){
+  document.documentElement.dataset.eraTheme=eraThemeKey(era);
+}
 function renderTop(){
   if(!STATE)return;
   const country=STATE.countries[selectedCountry],meta=countryMeta(selectedCountry);
   document.documentElement.style.setProperty('--accent',countryColor(selectedCountry));
+  applyEraTheme(country.era||STATE.era);
   $('eraLine').textContent=(country.era?.short||'时代')+' · '+(country.era?.name||'');
   $('date').textContent=STATE.date;
   $('nextPlan').textContent=`游戏月 ${STATE.day} / ${STATE.maximum_day} · 下一规划 ${nextPlanning()} 月`;

@@ -585,8 +585,10 @@ class HeuristicAgent(CountryAgent):
             rivals = []
             for partner, raw_relation in relations.items():
                 mem_bias, war_delta = _memory_bias(partner)
-                effective_rel = raw_relation + mem_bias
-                war_threshold = profile["war_relation"] + war_delta * 40.0
+                # Negative memories (blood_feud / war_aggressor / treaty_breaker) lower effective relation and raise war appetite;
+                # positive memories raise effective relation modestly without completely paralyzing aggressive realms.
+                effective_rel = raw_relation + (mem_bias if mem_bias < 0 else mem_bias * 0.4)
+                war_threshold = profile["war_relation"] + war_delta * 25.0
                 if active_intent == "expand_and_conquer":
                     war_threshold += 30.0 if (intent_target is None or intent_target == partner) else 10.0
                 if (
