@@ -158,6 +158,8 @@ def build_observation(state, country_id: str) -> dict[str, Any]:
             "shortage_days_total": country.shortage_days_total,
             "stability": round(country.stability, 2),
             "personality": country.personality,
+            "historical_memory": __import__("core.memory", fromlist=["compact_memory_context"]).compact_memory_context(country, state.day_index),
+            "strategic_intent": deepcopy(country.strategic_intent),
             "housing": housing,
             "food_capacity": food_room,
             "city_tier": tier,

@@ -865,6 +865,8 @@ class CountryState:
     levies: list[dict[str, Any]] = field(default_factory=list)
     cities: list[CityState] = field(default_factory=list)
     personality: str = "neutral"
+    memory: list[dict[str, Any]] = field(default_factory=list)
+    strategic_intent: dict[str, Any] | None = None
 
     @property
     def army_strength(self) -> int:
@@ -946,6 +948,8 @@ class CountryState:
             "levies": [dict(levy) for levy in self.levies],
             "cities": [city.to_dict() for city in self.cities],
             "personality": self.personality,
+            **({"memory": [dict(item) for item in self.memory]} if self.memory else {}),
+            **({"strategic_intent": deepcopy(self.strategic_intent)} if self.strategic_intent else {}),
         }
 
     @classmethod
@@ -988,6 +992,8 @@ class CountryState:
             levies=[dict(levy) for levy in data.get("levies", [])],
             cities=[CityState.from_dict(city) for city in data.get("cities", [])],
             personality=str(data.get("personality", "neutral")),
+            memory=[dict(item) for item in data.get("memory", [])],
+            strategic_intent=deepcopy(data.get("strategic_intent")),
         )
         from core.technology import initialize
         initialize(restored, config)
@@ -1260,6 +1266,28 @@ class GameState:
             **payload,
         }
         self.event_log.append(event)
+        if event_type in {"battle", "city_captured"} and (event_type == "city_captured" or payload.get("captured")):
+            attacker_id = payload.get("attacker")
+            defender_id = payload.get("defender")
+            if attacker_id and defender_id:
+                from core.memory import evolve_personality, record_memory
+                attacker_c = self.countries.get(attacker_id)
+                defender_c = self.countries.get(defender_id)
+                weight = 1.5 if event_type == "city_captured" else 0.6
+                if defender_c is not None:
+                    record_memory(
+                        defender_c, "blood_feud", day=self.day_index, other=attacker_id,
+                        weight=weight,
+                        summary=f"遭{attacker_c.name if attacker_c else attacker_id}夺取{'城池' if event_type == 'city_captured' else '领土'}",
+                    )
+                    evolve_personality(defender_c, self.day_index)
+                if attacker_c is not None:
+                    record_memory(
+                        attacker_c, "imperial_triumph", day=self.day_index, other=defender_id,
+                        weight=weight,
+                        summary=f"夺取{defender_c.name if defender_c else defender_id}{'城池' if event_type == 'city_captured' else '边境'}",
+                    )
+                    evolve_personality(attacker_c, self.day_index)
         for listener in self._listeners:
             listener(event)
         return event
@@ -1467,6 +1495,8 @@ class GameState:
                     "war_exhaustion": round(country.war_exhaustion, 2),
                     "tribute": tribute_payload(country, self.countries, self.config),
                     "personality": country.personality,
+                    "historical_memory": __import__("core.memory", fromlist=["compact_memory_context"]).compact_memory_context(country, self.day_index),
+                    "strategic_intent": deepcopy(country.strategic_intent),
                     "military_upkeep": round(army_upkeep(country.army_units, self.config), 3),
                     "housing": housing_capacity(country, self.config),
                     "food_capacity": food_capacity(country, self.config),

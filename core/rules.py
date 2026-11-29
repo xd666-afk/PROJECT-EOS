@@ -101,6 +101,19 @@ class RuleEngine:
                 reason_text=exc.text,
             )
             return [self.apply_action(actor, {"type": "NO_OP"})]
+        if isinstance(decision.get("strategic_intent"), dict):
+            country = self.state.countries.get(actor)
+            if country is not None:
+                country.strategic_intent = deepcopy(decision["strategic_intent"])
+                self.state.record(
+                    "strategic_intent_set",
+                    country_id=actor,
+                    intent=country.strategic_intent.get("intent"),
+                    target_country=country.strategic_intent.get("target_country"),
+                    statement=country.strategic_intent.get("statement", ""),
+                    triggers=country.strategic_intent.get("triggers", []),
+                    source=country.strategic_intent.get("source", "llm"),
+                )
         self.state.record(
             "agent_decision",
             country_id=actor,

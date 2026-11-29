@@ -44,6 +44,12 @@ class Diplomacy:
         target.treasury += amount
         delta = max(1, min(20, int(round(amount / 2))))
         relation = self.change_relation(actor, target_id, delta)
+        from core.memory import evolve_personality, record_memory
+        record_memory(
+            target, "aid_gratitude", day=self.state.day_index, other=actor,
+            summary=f"{sender.name}赠礼 {amount}",
+        )
+        evolve_personality(target, self.state.day_index)
         self.state.record(
             "diplomatic_gift", sender=actor, target=target_id,
             amount=amount, relation=relation,
@@ -71,6 +77,12 @@ class Diplomacy:
         for proposal in self.state.diplomatic_proposals.values():
             if proposal["status"] == "PENDING" and {proposal["sender"], proposal["target"]} == {actor, target_id}:
                 proposal["status"] = "BROKEN"
+        from core.memory import evolve_personality, record_memory
+        record_memory(
+            defender, "war_aggressor", day=self.state.day_index, other=actor,
+            summary=f"{attacker.name}向本国宣战",
+        )
+        evolve_personality(defender, self.state.day_index)
         self.state.record("war_declared", attacker=actor, defender=target_id)
         return {"attacker": actor, "defender": target_id, "relation": -100}
 
@@ -170,6 +182,14 @@ class Diplomacy:
             proposal["status"] = "ACTIVE"
             self.state.pacts[proposal["proposal_id"]] = dict(proposal)
             relation = self.change_relation(actor, proposal["sender"], 10)
+            from core.memory import evolve_personality, record_memory
+            sender_c = self.state.countries.get(proposal["sender"])
+            target_c = self.state.countries.get(actor)
+            if sender_c is not None and target_c is not None:
+                record_memory(sender_c, "long_ally", day=self.state.day_index, other=actor, summary=f"与{target_c.name}缔结{proposal['pact']}协定")
+                record_memory(target_c, "long_ally", day=self.state.day_index, other=proposal["sender"], summary=f"与{sender_c.name}缔结{proposal['pact']}协定")
+                evolve_personality(sender_c, self.state.day_index)
+                evolve_personality(target_c, self.state.day_index)
             self.state.record(
                 "pact_accepted", proposal_id=proposal["proposal_id"],
                 sender=proposal["sender"], target=actor,
@@ -194,6 +214,16 @@ class Diplomacy:
         pact["resolved_day"] = self.state.day_index
         if proposal_id in self.state.diplomatic_proposals:
             self.state.diplomatic_proposals[proposal_id].update(status="BROKEN", resolved_day=self.state.day_index)
+        from core.memory import evolve_personality, record_memory
+        other_id = pact["target"] if actor == pact["sender"] else pact["sender"]
+        other_c = self.state.countries.get(other_id)
+        actor_c = self.state.countries.get(actor)
+        if other_c is not None:
+            record_memory(
+                other_c, "treaty_breaker", day=self.state.day_index, other=actor,
+                summary=f"{actor_c.name if actor_c else actor}撕毁{pact['pact']}协定",
+            )
+            evolve_personality(other_c, self.state.day_index)
         self.state.record("pact_revoked", country_id=actor, proposal_id=proposal_id,
                           sender=pact["sender"], target=pact["target"], pact=pact["pact"])
         return dict(pact)

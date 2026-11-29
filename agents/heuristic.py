@@ -524,6 +524,30 @@ class HeuristicAgent(CountryAgent):
 
         diplomacy = observation.get("diplomacy", {})
         relations = diplomacy.get("relations", {})
+        memory_entries = country.get("historical_memory") or []
+        intent_obj = country.get("strategic_intent") or {}
+        active_intent = intent_obj.get("intent") if (
+            isinstance(intent_obj, dict)
+            and observation["world_day"] < int(intent_obj.get("expires_day", 0))
+        ) else None
+        intent_target = intent_obj.get("target_country") if active_intent else None
+
+        def _memory_bias(partner_id: str) -> tuple[float, float]:
+            from core.memory import MEMORY_SPECS
+            rel_bias = 0.0
+            war_delta = 0.0
+            for item in memory_entries:
+                spec = MEMORY_SPECS.get(item.get("tag", ""))
+                if not spec:
+                    continue
+                strength = float(item.get("strength", 1.0))
+                if item.get("other") == partner_id:
+                    rel_bias += float(spec["relation_bias"]) * strength
+                    war_delta += float(spec["war_propensity_delta"]) * strength
+                elif item.get("other") is None:
+                    war_delta += float(spec["war_propensity_delta"]) * strength * 0.5
+            return max(-60.0, min(60.0, rel_bias)), max(-0.75, min(0.75, war_delta))
+
         active_partners = {
             partner for pact in diplomacy.get("active_pacts", [])
             for partner in (pact["sender"], pact["target"]) if partner != self.country_id
@@ -531,35 +555,56 @@ class HeuristicAgent(CountryAgent):
         partners = [partner for partner in sorted(relations) if partner not in wars]
         if partners and len(actions) < 4:
             partner = partners[(observation["world_day"] // 90) % len(partners)]
-            relation = relations.get(partner, 0)
+            mem_bias, _ = _memory_bias(partner)
+            relation = relations.get(partner, 0) + mem_bias
             has_pending = any(
                 proposal["sender"] == self.country_id and proposal["target"] == partner
                 for proposal in observation.get("diplomacy", {}).get("outgoing_pacts", [])
             )
-            if relation >= profile["pact_relation"] and partner not in active_partners and not has_pending:
-                actions.append({
-                    "type": "DIPLOMACY", "operation": "PROPOSE_PACT",
-                    "target": partner, "pact": "TRADE",
-                })
-            elif relation < profile["gift_relation"] and country["treasury"] > profile["gift_treasury"]:
-                actions.append({
-                    "type": "DIPLOMACY", "operation": "GIFT",
-                    "target": partner, "amount": min(profile["gift_max"], round(country["treasury"] * 0.06, 2)),
-                })
+            isolated = active_intent == "diplomatic_isolation" and intent_target == partner
+            if not isolated:
+                if relation >= profile["pact_relation"] and partner not in active_partners and not has_pending:
+                    actions.append({
+                        "type": "DIPLOMACY", "operation": "PROPOSE_PACT",
+                        "target": partner, "pact": "TRADE",
+                    })
+                elif relation < profile["gift_relation"] and country["treasury"] > profile["gift_treasury"]:
+                    actions.append({
+                        "type": "DIPLOMACY", "operation": "GIFT",
+                        "target": partner, "amount": min(profile["gift_max"], round(country["treasury"] * 0.06, 2)),
+                    })
 
+        allow_offensive_war = active_intent not in {"fortify_and_stockpile", "mercantile_growth"}
+        min_war_army = max(1, profile["war_min_army"] - (1 if active_intent == "expand_and_conquer" else 0))
         if (
-            not wars and country.get("army_strength", 0) >= profile["war_min_army"]
+            allow_offensive_war
+            and not wars and country.get("army_strength", 0) >= min_war_army
             and observation["world_day"] >= profile["recruit_day"] and len(actions) < 4
         ):
             foreign = observation.get("foreign_military", {})
-            rivals = [
-                partner for partner, relation in relations.items()
-                if relation <= profile["war_relation"] and foreign.get(partner, 0) < country["army_strength"]
-                and campaigns.get(partner, {}).get("reachable")
-            ]
-            if rivals and ((observation["world_day"] // 90 + len(self.country_id)) % profile["war_roll"] == 0):
+            rivals = []
+            for partner, raw_relation in relations.items():
+                mem_bias, war_delta = _memory_bias(partner)
+                effective_rel = raw_relation + mem_bias
+                war_threshold = profile["war_relation"] + war_delta * 40.0
+                if active_intent == "expand_and_conquer":
+                    war_threshold += 30.0 if (intent_target is None or intent_target == partner) else 10.0
+                if (
+                    effective_rel <= war_threshold
+                    and foreign.get(partner, 0) < country["army_strength"]
+                    and campaigns.get(partner, {}).get("reachable")
+                ):
+                    rivals.append(partner)
+            war_roll = max(1, profile["war_roll"] - (1 if active_intent == "expand_and_conquer" else 0))
+            if rivals and (
+                active_intent == "expand_and_conquer"
+                or ((observation["world_day"] // 90 + len(self.country_id)) % war_roll == 0)
+            ):
                 # Strike the nearest quarrel: the march is paid for out of the campaign season.
-                rival = min(rivals, key=lambda partner: (campaigns[partner]["days"], partner))
+                rival = (
+                    intent_target if intent_target in rivals
+                    else min(rivals, key=lambda partner: (campaigns[partner]["days"], partner))
+                )
                 actions.append({
                     "type": "DIPLOMACY", "operation": "DECLARE_WAR",
                     "target": rival,
