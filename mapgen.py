@@ -108,32 +108,64 @@ def _place_capitals(countries, land, elev, biome, p, tmean, river, basin, slope,
     )
     placed = []
     blocked = np.zeros((h, w), bool)
+    # Compute sparse map-wide separation ladder scaled to map dimensions & country count
+    count = max(1, len(countries))
+    ideal_sep = max(12, int(round(min(w, h) * 0.62 / max(1.0, math.sqrt(count) * 0.72))))
+    ladder_raw = [
+        ideal_sep,
+        round(ideal_sep * 0.82),
+        round(ideal_sep * 0.65),
+        round(14 * spacing_scale),
+        round(10 * spacing_scale),
+        round(8 * spacing_scale),
+        round(6 * spacing_scale),
+    ]
+    separations = list(dict.fromkeys(max(4, int(v)) for v in ladder_raw))
+    separations.sort(reverse=True)
+    map_span = float(max(w, h, 1))
+
     for country in countries:
         valid, score = specs[country["archetype"]]
         valid = valid & ~river
         location = None
-        for separation in dict.fromkeys(max(4, round(value * spacing_scale)) for value in (12, 10, 8, 6)):
-            candidate_scores = np.where(valid, score, -1e8).copy()
+        # Precompute distance-to-nearest-placed-capital bonus for sparse global spread
+        if placed:
+            ys, xs = np.indices((h, w))
+            min_dists = np.full((h, w), 1e9, dtype=float)
+            for cx, cy in placed:
+                # Vectorized axial/hex distance approximation (fast and accurate for dispersion scoring)
+                dx = xs - cx
+                dy = ys - cy
+                d = np.maximum(np.abs(dy), np.abs(dx) + np.abs(dy) * 0.5)
+                min_dists = np.minimum(min_dists, d)
+            spread_score = score + (min_dists / map_span) * 6.0
+        else:
+            min_dists = None
+            spread_score = score
+
+        for separation in separations:
+            candidate_scores = np.where(valid, spread_score, -1e8).copy()
             if forbidden is not None:
                 candidate_scores[forbidden] = -1e8
-            for capital in placed:
-                for y in range(h):
-                    for x in range(w):
-                        if hex_distance((x, y), capital) < separation:
-                            candidate_scores[y, x] = -1e8
+            if placed:
+                for cx, cy in placed:
+                    for y in range(h):
+                        for x in range(w):
+                            if candidate_scores[y, x] > -1e6 and hex_distance((x, y), (cx, cy)) < separation:
+                                candidate_scores[y, x] = -1e8
             candidate_scores[blocked] = -1e8
             y, x = np.unravel_index(np.argmax(candidate_scores), candidate_scores.shape)
             if candidate_scores[y, x] > -1e6:
                 location = (int(x), int(y))
                 break
         if location is None and allow_fallback:
-            candidate_scores = np.where(land & ~river, score, -1e8).copy()
+            candidate_scores = np.where(land & ~river, spread_score, -1e8).copy()
             if forbidden is not None:
                 candidate_scores[forbidden] = -1e8
             for capital in placed:
                 for y in range(h):
                     for x in range(w):
-                        if hex_distance((x, y), capital) < 4:
+                        if candidate_scores[y, x] > -1e6 and hex_distance((x, y), capital) < 4:
                             candidate_scores[y, x] = -1e8
             if np.max(candidate_scores) > -1e6:
                 y, x = np.unravel_index(np.argmax(candidate_scores), candidate_scores.shape)
