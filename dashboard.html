@@ -370,6 +370,25 @@ body.right-panel-open .notice-stack{right:354px}
 .job-head{display:flex;justify-content:space-between;gap:7px;font-size:9.5px;color:var(--muted)}
 .job-head b{color:var(--ink);font-weight:600;font-size:10px;display:flex;gap:5px;align-items:center}
 .job-head img{width:22px;height:22px;object-fit:contain;border-radius:0;flex:none}
+.queue-actions{display:flex;gap:4px;margin-top:5px;flex-wrap:wrap}
+.queue-actions button{font-size:9px;padding:2px 6px;border-radius:5px;background:var(--panel-3)}
+.queue-actions button.danger{border-color:#7a3b36;color:#f1a49b}
+.labor-box{background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin:6px 0}
+.labor-head{display:flex;justify-content:space-between;font-size:9.5px;color:var(--muted);margin-bottom:5px}
+.labor-head b{color:var(--ink)}
+.labor-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.labor-cell{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font-size:9px}
+.labor-cell b{display:block;color:var(--ink);font-size:10px}
+.labor-cell small{color:var(--muted);font-size:8.5px}
+.intent-card{background:color-mix(in srgb,var(--blue) 10%,var(--panel-2));border:1px solid color-mix(in srgb,var(--blue) 40%,var(--line));border-radius:8px;padding:7px 9px;margin:6px 0;font-size:10px}
+.intent-card b{color:var(--ink)}
+.intent-card p{margin:4px 0 0;color:var(--muted);font-size:9.5px;line-height:1.45}
+.mem-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.mem-tag{font-size:8.5px;padding:1px 6px;border-radius:999px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--muted)}
+.mem-tag.neg{border-color:#8a3f38;background:#3a1816;color:#f3a89f}
+.mem-tag.pos{border-color:#3b7a53;background:#143020;color:#97d9ae}
+.preview-box{background:var(--panel-2);border:1px solid var(--accent);border-radius:8px;padding:7px 9px;margin:6px 0;font-size:9.5px;color:var(--muted)}
+.preview-box b{color:var(--ink)}
 .zone-btn img{width:24px;height:24px;object-fit:contain;flex:none}
 .job-bar{height:4px;border-radius:4px;background:#1b363f;margin-top:5px;overflow:hidden}
 .job-bar i{display:block;height:100%;border-radius:4px;background:var(--c);width:0;transition:width .45s linear}
@@ -1164,6 +1183,10 @@ const POLICY_LABELS={BALANCED:'均衡施政',AGRICULTURE:'农业优先',INDUSTRY
 const RESEARCH_LABELS={bronze_metallurgy:'科技',writing:'政治',agriculture:'经济'};
 const PERSONALITY_LABELS={aggressive:'激进',neutral:'中立',conservative:'保守'};
 const PERSONALITY_DESC={aggressive:'扩张、军备与威慑优先',neutral:'粮食、财政、军备与外交均衡',conservative:'粮食、稳定、防御与外交优先'};
+const INTENT_LABELS={fortify_and_stockpile:'固守积粮',expand_and_conquer:'积极扩张',diplomatic_isolation:'外交孤立',mercantile_growth:'重商发展',balanced_governance:'均衡治理'};
+const ROAD_TIER_LABELS={1:'土路驿道',2:'石板大道',3:'蒸汽铁路'};
+const NEG_MEMORY_TAGS=new Set(['blood_feud','war_aggressor','treaty_breaker','famine_trauma']);
+const POS_MEMORY_TAGS=new Set(['aid_gratitude','long_ally','imperial_triumph']);
 const canvas=document.getElementById('map'),ctx=canvas.getContext('2d'),mapPanel=canvas.parentElement;
 let WORLD=null,STATE=null,selectedCountry=null,selectedTile=null,mapMode='satellite',rightTab='country';
 let tileStrikes=null,tileStrikeKey='',tileStrikeTile='';
@@ -2970,16 +2993,41 @@ function renderRight(){
     ${tributeNetNote(selectedCountry)}
     <div class="split"><span>人口 / 住房容量</span><b>${fmtInt(c.population)} / ${fmtNum(c.housing,0)}k</b></div>
     <div class="split"><span>城市 / 军队 / 战争疲劳</span><b>${c.cities?.length||0} · ${c.army_strength} · ${fmtNum(c.war_exhaustion,1)}${c.at_war_with?.length?' · 交战中':''}</b></div>
-    <div class="split"><span>可开拓边疆</span><b>${frontierTiles(selectedCountry).length} 格 · 前哨 ${(c.outposts||[]).length}/${STATE.expansion?.max_outposts??4}</b></div>
-    <div class="hint">${STATE.player_country===selectedCountry?'点击己方领土相邻的无主地块，可建立前哨和新城。':'AI 国家会按财政、人口和 4 个月冷却自动开拓边疆。'}</div>
+    <div class="split"><span>可开拓边疆</span><b>${frontierTiles(selectedCountry).length} 格 · 前哨 ${(c.outposts||[]).length}/${c.empire_capacity?.max_outposts??STATE.expansion?.max_outposts??4}</b></div>
+    ${c.empire_capacity?.overextension_cities?`<div class="hint" style="color:var(--bad)">帝国超扩：超出行政容量 ${c.empire_capacity.overextension_cities} 座城（维护 ×${fmtNum(c.empire_capacity.upkeep_multiplier,2)} · 每日稳定 -${fmtNum(c.empire_capacity.stability_drag_per_day,2)}）</div>`:''}
+    <div class="hint">${STATE.player_country===selectedCountry?'点击己方领土相邻的无主地块，可建立前哨和新城；城市随人口每季度自然扩边。':'AI 国家会按帝国容量与战略自动开拓边疆，城市随人口自然扩边。'}</div>
     ${c.cities?.length?`<div class="split"><span>城市服务（均）</span><b>治安 ${fmtNum(c.cities.reduce((a,x)=>a+(x.security||0),0)/c.cities.length,0)} · 卫生 ${fmtNum(c.cities.reduce((a,x)=>a+(x.health||0),0)/c.cities.length,0)}</b></div>`:''}
     <div class="bar"><i style="width:${Math.min(100,c.population/1000/Math.max(c.housing,1)*100)}%;background:${c.population/1000>=c.housing-1?'var(--warn)':'var(--good)'}"></i></div>
     <div class="split"><span>稳定度 · 产出系数 ${fmtNum(c.stability_factor,2)}</span><b>${c.stability<35?'动荡':(c.stability>65?'安定':'平稳')}</b></div>
-    <div class="split"><span>劳动力 · 农业 ${Math.round((c.workers?.agriculture||0)*100)}%</span><b>矿业 ${Math.round((c.workers?.mining||0)*100)}%</b></div>
+    ${c.labor?`<div class="labor-box">
+      <div class="labor-head"><span>人力池 · 适龄 <b>${fmtInt(c.labor.total_workforce)}</b></span><span>兵员 <b>${fmtInt(c.labor.military_manpower)}</b> (${Math.round((c.labor.mobilization_ratio||0)*100)}%) · 可用 <b>${fmtInt(c.labor.available_civil_labor)}</b></span></div>
+      <div class="labor-grid">
+        <div class="labor-cell"><small>农业劳力</small><b>${fmtInt(c.labor.sectors?.agriculture?.headcount||0)}</b><small>饱和 ${Math.round((c.labor.sectors?.agriculture?.staffing_factor||1)*100)}%</small></div>
+        <div class="labor-cell"><small>矿业劳力</small><b>${fmtInt(c.labor.sectors?.mining?.headcount||0)}</b><small>饱和 ${Math.round((c.labor.sectors?.mining?.staffing_factor||1)*100)}%</small></div>
+        <div class="labor-cell"><small>建设劳力</small><b>${fmtInt(c.labor.sectors?.construction?.headcount||0)}</b><small>效率 ×${fmtNum(c.labor.sectors?.construction?.effective_factor||1,2)}</small></div>
+      </div>
+    </div>`:`<div class="split"><span>劳动力 · 农业 ${Math.round((c.workers?.agriculture||0)*100)}%</span><b>矿业 ${Math.round((c.workers?.mining||0)*100)}%</b></div>`}
+    ${c.strategic_intent?`<div class="intent-card"><div class="split"><span>AI 战略意图 · <b>${esc(INTENT_LABELS[c.strategic_intent.intent]||c.strategic_intent.intent)}</b>${c.strategic_intent.target_country?` → ${esc(countryMeta(c.strategic_intent.target_country)?.name||c.strategic_intent.target_country)}`:''}</span><small>${c.strategic_intent.source==='llm'?'慢思考 AI':'规则推演'}</small></div><p>${esc(c.strategic_intent.statement||'')}</p></div>`:''}
     ${decision?`<div class="advisor"><div class="advisor-head"><span>最新模型决议</span><small>月 ${STATE.latest_llm_decision.day}</small></div>
       <p>${esc(decision.reason||'无说明')}</p><div class="chips">${(decision.actions||[]).map(a=>`<span class="chip">${esc(fmtAction(a))}</span>`).join('')}</div></div>`:''}
-    <div class="split"><span>建设队列</span><b>${c.projects} 项</b></div>
-    <div class="build-card">${c.projects?STATE.projects.filter(p=>p[3]===selectedCountry).map(p=>`<div class="build-option row"><div><b>${esc(BUILD_NAMES[p[2]]||p[2])}</b><small>地块 ${p[0]},${p[1]} · ${(p[5]*100).toFixed(0)}% · ${esc(p[7]||'施工中')}</small></div><span>${p[4]} 月</span></div>`).join(''):'<div class="build-option solo"><span class="hint">暂无在建工程</span></div>'}</div>
+    <div class="split"><span>建设队列</span><b>槽位 ${c.construction?.active??0}/${c.construction?.max_slots??2} · 共 ${c.projects} 项${c.construction?.queued?`（排队 ${c.construction.queued}）`:''}</b></div>
+    <div class="build-card">${(c.construction?.projects||[]).length?(c.construction.projects).map(p=>{
+      const total=Math.max(1,Number(p.total_days||p.remaining_days||1));
+      const pct=Math.max(0,Math.min(100,(1-Number(p.remaining_days||0)/total)*100));
+      const stLabel=p.paused?'已暂停':(p.blocked_reason||'').trim()||(p.status==='queued'?'排队中':'施工中');
+      const roadTag=p.building!=='ROAD'&&p.building!=='ROAD_UPGRADE'&&p.road_connected?` · 路网 ×${fmtNum(p.speed_factor||1.25,2)}`:'';
+      const refund=fmtNum((Number(p.cost||0)*(Number(p.remaining_days||0)/total)*0.6),1);
+      const bLabel=p.building==='ROAD_UPGRADE'?`升级${ROAD_TIER_LABELS[p.target_tier]||('T'+p.target_tier)}`:(BUILD_NAMES[p.building]||p.building);
+      return `<div class="build-option row" style="flex-direction:column;align-items:stretch">
+        <div class="split"><b>${esc(bLabel)} <small style="font-weight:400;color:var(--muted)">(${esc(p.tile)})</small></b><span>${pct.toFixed(0)}% · ${esc(stLabel)}</span></div>
+        <small style="color:var(--muted)">剩余 ${fmtNum(p.remaining_days,0)} 工作日${roadTag}</small>
+        ${STATE.player_country===selectedCountry?`<div class="queue-actions">
+          <button data-proj-top="${esc(p.project_id)}">置顶</button>
+          <button data-proj-toggle="${esc(p.project_id)}" data-paused="${p.paused?'1':'0'}">${p.paused?'继续':'暂停'}</button>
+          <button class="danger" data-proj-cancel="${esc(p.project_id)}" title="取消工程并退还 60% 剩余成本">取消 (退 ${refund})</button>
+        </div>`:''}
+      </div>`;
+    }).join(''):'<div class="build-option solo"><span class="hint">暂无在建工程</span></div>'}</div>
     ${STATE.player_country===selectedCountry?`
       <div class="sect"><span>国策命令</span><span>即时生效</span></div>
       <div class="manage">
@@ -3026,6 +3074,16 @@ function renderRight(){
       submitPlayerAction({type:'ALLOCATE_WORKERS',...workers},'劳动力分配已调整');
     };
   }
+  for(const btn of document.querySelectorAll('[data-proj-top]')){
+    btn.onclick=()=>submitPlayerAction({type:'PRIORITIZE_PROJECT',project_id:btn.dataset.projTop},'工程已置顶');
+  }
+  for(const btn of document.querySelectorAll('[data-proj-toggle]')){
+    const paused=btn.dataset.paused==='1';
+    btn.onclick=()=>submitPlayerAction({type:paused?'RESUME_PROJECT':'PAUSE_PROJECT',project_id:btn.dataset.projToggle},paused?'工程已恢复施工':'工程已暂停');
+  }
+  for(const btn of document.querySelectorAll('[data-proj-cancel]')){
+    btn.onclick=()=>submitPlayerAction({type:'CANCEL_PROJECT',project_id:btn.dataset.projCancel},'工程已取消并退还部分资金');
+  }
 
   const strikeKey=selectedTile?`${selectedTile[0]},${selectedTile[1]},${STATE.day},${STATE.player_country||''}`:'';
   const strikeTile=selectedTile?`${selectedTile[0]},${selectedTile[1]}`:'';
@@ -3048,7 +3106,8 @@ function renderRight(){
     const buildRows=owned?Object.entries(specs).map(([key,spec])=>{
       const allowed=(spec.allowed_biomes||[]).includes(tile.biome);
       const req=spec.required_technology;
-      const techOk=!req||(player.technology?.[req.field]||0)>=req.level;
+      const reqNode=spec.required_tech;
+      const techOk=(!req||(player.technology?.[req.field]||0)>=req.level)&&(!reqNode||(player.research?.known||[]).includes(reqNode));
       const riverOk=!spec.requires_river||riverBankAt(tile.col,tile.row);
       const existing=Object.values(player.buildings).filter(x=>x===key).length+STATE.projects.filter(x=>x[3]===STATE.player_country&&x[2]===key).length;
       const limitOk=!spec.max_per_country||existing<spec.max_per_country;
@@ -3061,12 +3120,16 @@ function renderRight(){
       const conflict=(STATE.projects||[]).some(p=>p[0]===tile.col&&p[1]===tile.row&&(p[2]==='ROAD')===(key==='ROAD'))||(key!=='ROAD'&&!!b&&b.building!=='ROAD'&&!b.project);
       const blocked=conflict || roadTileBlocked || !allowed || !techOk || !riverOk || !roadOk || !limitOk || !moneyOk;
       const techLine=STATE.tech_tree?.[req?.field]?.label||req?.field;
+      const reqNodeName=(player.research?.nodes||[]).find(n=>n.id===reqNode)?.name||reqNode;
       const roadWhy=permit&&!permit.allowed?permit.reason:permit?.bridge_plan?'多格河流请使用整段规划':roadCellAt(tile.col,tile.row)?'已是道路':(roadInfo.denied.length?`需与 ${roadInfo.denied.map(id=>countryMeta(id)?.name||id).join('/')} 达到${roadConnectionLevelLabel()}`:'需连接城市或道路');
-      const why=roadTileBlocked?'水面不能放置建筑':(!allowed?'地形不符':(!techOk?`需要 ${techLine} ${req.level} 级`:(!riverOk?'需要紧邻河流的岸上陆地':(!roadOk?roadWhy:(!limitOk?'已达全国上限':(!moneyOk?'财政不足':''))))));
+      const why=roadTileBlocked?'水面不能放置建筑':(!allowed?'地形不符':(!techOk?(reqNode?`需要研究「${reqNodeName}」`:`需要 ${techLine} ${req.level} 级`):(!riverOk?'需要紧邻河流的岸上陆地':(!roadOk?roadWhy:(!limitOk?'已达全国上限':(!moneyOk?'财政不足':''))))));
       const icon=BUILD_ICON[key];
       const thumb=icon?`<img class="build-thumb" src="/assets/icons/${icon}.png" alt="">`:`<span class="build-thumb">${esc((BUILD_NAMES[key]||key).slice(0,1))}</span>`;
-      return `<div class="build-option">${thumb}<div><b>${esc(BUILD_NAMES[key]||key)}</b><small>${cost} 财政 · ${buildMonthLabel(key,spec,permit)} · ${why||'条件满足'}</small></div><button data-build="${key}" ${blocked?'disabled':''}>建造</button></div>`;
+      return `<div class="build-option">${thumb}<div><b>${esc(BUILD_NAMES[key]||key)}</b><small>${cost} 财政 · ${buildMonthLabel(key,spec,permit)} · ${why||'条件满足'}</small></div><span style="display:flex;gap:4px"><button data-build-preview="${key}" title="查看路网加速、工期与队列预览">预览</button><button data-build="${key}" ${blocked?'disabled':''}>建造</button></span></div>`;
     }).join(''):'';
+    const curRoadTier=owned&&roadCellAt(tile.col,tile.row)?Number(player.road_levels?.[tileKey(tile.col,tile.row)]||1):0;
+    const nextRoadTier=curRoadTier===1?2:(curRoadTier===2?3:0);
+    const roadUpgradeCard=owned&&curRoadTier>0?`<div class="build-card" style="margin-bottom:6px"><div class="build-option row"><div><b>道路升级 · 当前 ${ROAD_TIER_LABELS[curRoadTier]||('T'+curRoadTier)}</b><small>${nextRoadTier?`可升级为「${ROAD_TIER_LABELS[nextRoadTier]}」（需${nextRoadTier===2?'工程与测量，22财政':'蒸汽动力，36财政'}）`:'已达最高道路等级'}</small></div>${nextRoadTier?`<button id="upgradeRoadBtn">升至${ROAD_TIER_LABELS[nextRoadTier]}</button>`:'<span class="pill">满级</span>'}</div></div>`:'';
     $('panel-tile').innerHTML=`
       <div class="heading"><div><h2>${esc(tile.lake?'湖泊':tile.river?'河道':BIOME_NAMES[tile.biome]||tile.biome)}</h2><small>坐标 ${tile.col},${tile.row} · ${tile.owner?esc(countryMeta(tile.owner)?.name||tile.owner):'无国家控制'}</small></div>
       <span class="pill">${b?(b.project?'施工中':'已建设'):'未建设'}</span></div>
@@ -3085,7 +3148,7 @@ function renderRight(){
       ${tileMarchCard(tile,tilePrice(tile))}
       ${tileStrikeCard(tile,tilePrice(tile))}
       ${tileFieldCard(tile,tilePrice(tile))}
-      </div><div data-inspect-section="build">${waterTile(tile)?'<div class="hint water-building-notice">水面不能放置建筑或城市分区，请选择岸上陆地。跨河道路须另满足桥梁许可。</div>':''}${roadPlannerCard(tile,owned)}${owned?`<div class="sect"><span>可执行操作</span><span>玩家模式</span></div><div class="build-card">${buildRows||'<div class="build-option solo"><span class="hint">此地形暂无可建设施</span></div>'}</div>`:
+      </div><div data-inspect-section="build">${waterTile(tile)?'<div class="hint water-building-notice">水面不能放置建筑或城市分区，请选择岸上陆地。跨河道路须另满足桥梁许可。</div>':''}${roadPlannerCard(tile,owned)}${roadUpgradeCard}<div id="buildPreviewBox" class="preview-box" hidden></div>${owned?`<div class="sect"><span>可执行操作</span><span>玩家模式</span></div><div class="build-card">${buildRows||'<div class="build-option solo"><span class="hint">此地形暂无可建设施</span></div>'}</div>`:
         (settle.adjacent?`<div class="sect"><span>建立新城</span><span>${settle.cost} 财政</span></div>
           <div class="build-card">
             <div class="build-option row"><div><b>建立新城</b><small>在相邻无主地块建城，自动纳入约 5 格城域并计入新城上限</small></div><button id="settleBtn" ${settle.ok?'':'disabled'}>${settle.ok?'建城':'条件不足'}</button></div>
@@ -3095,6 +3158,22 @@ function renderRight(){
       </div>
     `;
     bindRoadPlanner(tile);
+    const upgradeRoadBtn=$('upgradeRoadBtn');
+    if(upgradeRoadBtn)upgradeRoadBtn.onclick=()=>submitPlayerAction({type:'UPGRADE_ROAD',tile:{col:tile.col,row:tile.row}},'道路升级工程已加入队列');
+    for(const btn of document.querySelectorAll('[data-build-preview]')){
+      btn.onclick=async()=>{
+        const box=$('buildPreviewBox');
+        if(!box)return;
+        box.hidden=false;box.innerHTML='正在计算选址预览…';
+        try{
+          const resp=await fetch('/api/building_preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({actor:STATE.player_country,tile:{col:tile.col,row:tile.row},building:btn.dataset.buildPreview})});
+          const data=await resp.json();
+          const q=data.quote||{};
+          if(!data.ok){box.innerHTML=`<b>不可建造：</b>${esc(data.error||q.reason||'条件不满足')}`;return;}
+          box.innerHTML=`<b>${esc(q.label||q.building)} 选址预览</b> · 造价 ${q.cost} 财政（${q.affordable?'可负担':'财政不足'}）<br>预计工期：<b>${q.estimated_months!=null?q.estimated_months+' 月':(q.estimated_days!=null?q.estimated_days+' 日':'暂停')}</b> · ${q.road_connected?`路网加速 ×${fmtNum(q.road_speed_factor,2)}`:'未连路网（标准速度）'}<br>施工槽位：${q.active_slots}/${q.max_slots}${q.will_queue?'（将进入排队）':'（立即开工）'}`;
+        }catch(e){box.innerHTML='预览获取失败';}
+      };
+    }
     for(const btn of document.querySelectorAll('[data-build]')){
       btn.onclick=()=>submitBuild(tile.col,tile.row,btn.dataset.build);
     }
@@ -5268,9 +5347,11 @@ function renderDiplomacy(){
     const atWar=(c.at_war_with||[]).includes(p.id);
     const pct=Math.max(0,Math.min(100,(relation+100)/2));
     const actions=diplomacyActions(p.id,dip,isPlayer,relation,atWar);
+    const mems=(c.historical_memory||[]).filter(m=>m.other===p.id);
+    const memHtml=mems.length?`<div class="mem-tags">${mems.map(m=>`<span class="mem-tag ${NEG_MEMORY_TAGS.has(m.tag)?'neg':(POS_MEMORY_TAGS.has(m.tag)?'pos':'')}" title="${esc(m.summary||m.label)}（强度 ${m.strength}）">${esc(m.label)}</span>`).join('')}</div>`:'';
     return `<div class="diplo-row ${p.id===diplomacyFocus?'focus-target':''}" data-diplo-country="${p.id}" style="--dc:${countryColor(p.id)}">
       <span class="diplo-color"></span>
-      <div class="diplo-name"><b>${esc(p.name)}</b><small>${p.id} · ${esc(levelLabel)} · ${(dip.active_pacts||[]).some(a=>a.status==='ACTIVE'&&[a.sender,a.target].includes(p.id))?'协定生效':'无协定'}</small></div>
+      <div class="diplo-name"><b>${esc(p.name)}</b><small>${p.id} · ${esc(levelLabel)} · ${(dip.active_pacts||[]).some(a=>a.status==='ACTIVE'&&[a.sender,a.target].includes(p.id))?'协定生效':'无协定'}</small>${memHtml}</div>
       <div><div class="relation-track"><span class="relation-marker" style="left:${pct}%"></span></div>
       <div class="relation-meta"><span>敌对 -100</span><span>${relation>0?'友好':relation<0?'紧张':'中立'} ${relation}</span><span>+100</span></div></div>
       ${actions}

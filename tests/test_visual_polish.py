@@ -51,6 +51,13 @@ def test_dashboard_covers_all_buildings_policies_and_era_themes():
     for theme in ("era-bronze", "era-classical", "era-medieval", "era-early-modern"):
         assert f'data-era-theme="{theme}"' in DASHBOARD
     assert "function applyEraTheme(era)" in DASHBOARD
+    # Verify interactive frontend panels for construction queue, labor pool, AI intent, and diplomatic memory
+    for marker in (
+        "PRIORITIZE_PROJECT", "PAUSE_PROJECT", "RESUME_PROJECT", "CANCEL_PROJECT",
+        "UPGRADE_ROAD", "/api/building_preview", "labor-box", "intent-card", "mem-tags",
+        "empire_capacity",
+    ):
+        assert marker in DASHBOARD, f"missing frontend UI wiring: {marker}"
 
 
 def test_dashboard_inline_script_has_valid_js_syntax(tmp_path: Path):
