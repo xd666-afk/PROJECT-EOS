@@ -102,44 +102,62 @@ def _build_road_cells(
     height: int,
     biome: np.ndarray | None = None,
 ) -> list[dict[str, Any]]:
-    """Build a capital-spanning road network directly on the hex grid."""
-    capitals = [
-        (int(polity["capital"]["col"]), int(polity["capital"]["row"]), polity["id"])
-        for polity in polities
-    ]
-    if len(capitals) < 2:
-        return []
-    edges = []
-    for index, left in enumerate(capitals):
-        for right in capitals[index + 1:]:
-            edges.append((worldgen.hex_distance(left[:2], right[:2]), left, right))
-    edges.sort(key=lambda item: item[0])
-    parent = {country_id: country_id for _, _, country_id in capitals}
+    """Build compact domestic starter roads strictly inside each polity's own capital territory.
 
-    def find(country_id: str) -> str:
-        while parent[country_id] != country_id:
-            parent[country_id] = parent[parent[country_id]]
-            country_id = parent[country_id]
-        return country_id
+    No pre-built roads cross unclaimed wilderness; inter-country highways are built by
+    players and AI realms as technology and diplomacy advance.
+    """
+    from types import SimpleNamespace
+    from core.road import river_width
 
+    world = SimpleNamespace(
+        tiles={
+            (x, y): {"land": bool(land[y, x]), "river": bool(river[y, x])}
+            for y in range(height)
+            for x in range(width)
+        }
+    )
     cells: dict[tuple[int, int], dict[str, Any]] = {}
-    for _, left, right in edges:
-        if find(left[2]) == find(right[2]):
-            continue
-        path = _ancient_road_path(left[:2], right[:2], land, elev, river, biome)
-        if not path:
-            continue
-        parent[find(left[2])] = find(right[2])
-        network_id = f"RN_{left[2]}_{right[2]}"
-        for x, y in path:
-            left_distance = worldgen.hex_distance((x, y), left[:2])
-            right_distance = worldgen.hex_distance((x, y), right[:2])
+    for polity in polities:
+        cid = str(polity["id"])
+        cap = (int(polity["capital"]["col"]), int(polity["capital"]["row"]))
+        owned = {
+            (int(t["col"]), int(t["row"])) if isinstance(t, dict) else (int(t[0]), int(t[1]))
+            for t in polity.get("initial_tiles", [])
+        }
+        owned.add(cap)
+        # BFS outward from the capital strictly within owned, ancient-permitted tiles (up to 6 cells per polity)
+        chosen: list[tuple[int, int]] = []
+        seen = {cap}
+        queue = deque([cap])
+        while queue and len(chosen) < 6:
+            cx, cy = queue.popleft()
+            if not land[cy, cx]:
+                continue
+            if biome is not None and str(biome[cy, cx]) in {"alpine", "tundra", "desert"}:
+                continue
+            if river[cy, cx]:
+                span = river_width(world, (cx, cy))
+                if span is None or span > 2:
+                    continue
+            chosen.append((cx, cy))
+            nbs = [
+                nb for nb in worldgen.neighbors(cx, cy, width, height)
+                if nb in owned and nb not in seen and land[nb[1], nb[0]]
+            ]
+            # Prefer flat, dry, non-extreme tiles close to the capital
+            nbs.sort(key=lambda nb: (1 if river[nb[1], nb[0]] else 0, abs(float(elev[nb[1], nb[0]] - elev[cy, cx])), nb[1], nb[0]))
+            for nb in nbs:
+                seen.add(nb)
+                queue.append(nb)
+        network_id = f"RN_{cid}"
+        for x, y in chosen:
             cells[(x, y)] = {
                 "id": f"RD{x:03d}{y:03d}",
                 "network_id": network_id,
                 "tile": {"col": x, "row": y},
                 "kind": "bridge" if river[y, x] else "road",
-                "owner_id": left[2] if left_distance <= right_distance else right[2],
+                "owner_id": cid,
             }
     road_cells = sorted(cells.values(), key=lambda cell: (cell["tile"]["row"], cell["tile"]["col"]))
     return _split_road_networks(road_cells, width, height)
