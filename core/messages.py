@@ -184,10 +184,19 @@ def _messages_for_event(state, event: dict[str, Any]) -> list[dict[str, Any]]:
         }]
     if kind == "research_completed":
         cid = event.get("country_id")
-        field = RESEARCH_LABELS.get(event.get("field"), event.get("field", "研究"))
+        node_name = event.get("name")
+        raw_field = event.get("field")
+        level = event.get("level")
+        if raw_field and level is not None:
+            field = RESEARCH_LABELS.get(raw_field, raw_field)
+            detail = f"{field}到了{level}级" + (f"（{node_name}）" if node_name else "")
+        elif node_name:
+            detail = f"已经掌握「{node_name}」"
+        else:
+            detail = "完成了新的研究突破"
         return [{
             "country_id": cid, "priority": 48, "title": "研究进展", "mood": "沉稳",
-            "text": f"研究有了进展：{field}到了{event.get('level')}级。下一步要把它变成实际能力。",
+            "text": f"研究有了进展：{detail}。下一步要把它变成实际能力。",
         }]
     if kind == "era_advanced":
         cid = event.get("country_id")

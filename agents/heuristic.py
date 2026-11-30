@@ -415,12 +415,17 @@ class HeuristicAgent(CountryAgent):
                 if strike["companion"] and len(actions) < limit:
                     actions.append(self._strike_action(
                         strike["target"], strike["companion"], strike["companion_objective"]))
-        elif observation["world_day"] >= profile["recruit_day"]:
+        under_threat = bool(wars) or bool(observation.get("incoming_threats")) or any(
+            int(strength) >= 4 for strength in (observation.get("foreign_military") or {}).values()
+        )
+        if (under_threat or observation["world_day"] >= profile["recruit_day"]) and len(actions) < rules["max_actions_per_decision"]:
             army = country.get("army_strength", 0)
             size = 0
-            if army == 0 and country["treasury"] > profile["recruit_first"] and country["food"] > 80:
+            if under_threat and army < max(2, profile["army_target"]) and country["treasury"] >= 25.0 and country["food"] >= 20.0:
+                size = 2 if (army == 0 and country["treasury"] >= 50.0) else 1
+            elif not wars and army == 0 and country["treasury"] > profile["recruit_first"] and country["food"] > 80:
                 size = 2
-            elif army < profile["army_target"] and country["treasury"] > profile["recruit_extra"]:
+            elif not wars and army < profile["army_target"] and country["treasury"] > profile["recruit_extra"]:
                 size = 1
             if size:
                 unit_id = self._recruit_choice(observation, profile, size)

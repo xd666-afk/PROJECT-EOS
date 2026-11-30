@@ -79,8 +79,11 @@ def detect_high_value_triggers(
     if not triggers:
         return []
 
-    # Respect cooldown unless an era advancement or severe crisis occurs
-    emergency = "era_advancement" in triggers or "severe_crisis" in triggers
+    # Respect cooldown unless an era advancement occurs, or a NEW severe crisis hits
+    # (do not spam Slow LLM every month when already executing fortify_and_stockpile for an ongoing crisis).
+    current_intent = (country.get("strategic_intent") or {}).get("intent")
+    new_crisis = "severe_crisis" in triggers and current_intent != "fortify_and_stockpile"
+    emergency = "era_advancement" in triggers or new_crisis
     if last_slow_day is not None and (world_day - last_slow_day) < cooldown_days and not emergency:
         return []
     return triggers

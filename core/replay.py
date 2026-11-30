@@ -25,12 +25,12 @@ def replay_saved_actions(path: str | Path) -> GameState:
     # Audience commands share ordering with ordinary action receipts on the same day.
     commands = {}
     monthly_game=saved.get('time_unit')=='month'
-    command_mode=bool(saved.get('situations')) or monthly_game or any(e['type']=='water_placements_repaired' for e in final.event_log)
+    command_mode=bool(saved.get('situations')) or monthly_game or any(e['type'] in {'water_placements_repaired','strategic_intent_set'} for e in final.event_log)
     period=None
     if command_mode:
         actions = {entry["result"]["action_id"]: entry for entry in saved["action_log"]}
         for event in final.event_log:
-            if event["type"] in {"situation_created", "situation_adjusted", "situation_ended", "action_result",'monthly_time_migrated','monthly_period_started','monthly_settlement','water_placements_repaired'}:
+            if event["type"] in {"situation_created", "situation_adjusted", "situation_ended", "action_result",'monthly_time_migrated','monthly_period_started','monthly_settlement','water_placements_repaired','strategic_intent_set'}:
                 commands.setdefault(event["day"], []).append(event)
     for day in range(final.day_index + 1):
         if command_mode:
@@ -62,6 +62,11 @@ def replay_saved_actions(path: str | Path) -> GameState:
                     situations.update(initial, event["situation_id"], event["changes"])
                 elif kind == "situation_ended" and event.get("reason") == "观众提前结束":
                     situations.end(initial, event["situation_id"])
+                elif kind == "strategic_intent_set":
+                    from copy import deepcopy
+                    cid = event.get("country_id")
+                    if cid in initial.countries and isinstance(event.get("strategic_intent"), dict):
+                        initial.countries[cid].strategic_intent = deepcopy(event["strategic_intent"])
                 elif kind == "action_result":
                     entry = actions[event["action_id"]]
                     engine.apply_action(entry["result"]["actor"], entry["action"])

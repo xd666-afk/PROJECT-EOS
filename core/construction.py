@@ -281,6 +281,11 @@ def preview_building(
         }
     if spec.get("requires_river") and not river_bank(state.world, coord):
         return {"valid": False, "reason_code": "REQUIRES_RIVER", "reason": f"{spec['label']} 必须建在临河岸上陆地"}
+    if building == "TRADE_PORT" and not any(
+        is_water(state.world.tiles.get(nb))
+        for nb in state.world.neighbors(*coord)
+    ):
+        return {"valid": False, "reason_code": "REQUIRES_WATER_ACCESS", "reason": "远洋商港必须建在沿海或临河的岸上陆地"}
     limit = spec.get("max_per_country")
     if limit is not None:
         existing = sum(value == building for value in country.buildings.values())

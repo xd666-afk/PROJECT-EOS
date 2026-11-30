@@ -74,7 +74,7 @@ def test_era4_policies_buildings_and_cross_region_trade():
     assert engine.apply_action(a, {"type": "SET_POLICY", "priority": "CENTRALIZATION"}).accepted
     assert engine.apply_action(a, {"type": "SET_POLICY", "priority": "MERCANTILISM"}).accepted
 
-    # Build FOUNDRY and TRADE_PORT
+    # Build FOUNDRY on dry land and TRADE_PORT on a coastal/river-bank tile
     land_tiles = [
         t for t in country_a.tiles
         if state.world.tile(t).get("land")
@@ -82,9 +82,15 @@ def test_era4_policies_buildings_and_cross_region_trade():
         and country_a.buildings.get(t) in (None, "ROAD")
         and state.world.tile(t)["biome"] in state.config["buildings"]["TRADE_PORT"]["allowed_biomes"]
     ]
-    assert len(land_tiles) >= 2
-    b1 = engine.apply_action(a, {"type": "BUILD", "tile": {"col": land_tiles[0][0], "row": land_tiles[0][1]}, "building": "FOUNDRY"})
-    b2 = engine.apply_action(a, {"type": "BUILD", "tile": {"col": land_tiles[1][0], "row": land_tiles[1][1]}, "building": "TRADE_PORT"})
+    water_adj_tiles = [
+        t for t in land_tiles
+        if any(is_water(state.world.tiles.get(nb)) for nb in state.world.neighbors(*t))
+    ]
+    assert len(land_tiles) >= 2 and len(water_adj_tiles) >= 1
+    port_tile = water_adj_tiles[0]
+    foundry_tile = next(t for t in land_tiles if t != port_tile)
+    b1 = engine.apply_action(a, {"type": "BUILD", "tile": {"col": foundry_tile[0], "row": foundry_tile[1]}, "building": "FOUNDRY"})
+    b2 = engine.apply_action(a, {"type": "BUILD", "tile": {"col": port_tile[0], "row": port_tile[1]}, "building": "TRADE_PORT"})
     assert b1.accepted, b1.reason_text
     assert b2.accepted, b2.reason_text
 

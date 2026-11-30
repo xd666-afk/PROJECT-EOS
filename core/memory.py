@@ -83,9 +83,10 @@ def record_memory(
         "weight": round(max(0.1, float(weight)), 3),
         "summary": str(summary or spec["label"])[:160],
     }
-    # Merge identical recent tag+other within 30 days to avoid spam
+    # Merge identical recent tag+other within a generous window (handles 31-day months cleanly)
+    merge_window = 180 if tag in {"aid_gratitude", "long_ally"} else 90
     for existing in reversed(memories):
-        if existing.get("tag") == tag and existing.get("other") == other and abs(int(day) - int(existing.get("day", 0))) <= 30:
+        if existing.get("tag") == tag and existing.get("other") == other and abs(int(day) - int(existing.get("day", 0))) <= merge_window:
             existing["day"] = int(day)
             existing["weight"] = round(min(3.0, float(existing.get("weight", 1.0)) + 0.5 * float(weight)), 3)
             if summary:

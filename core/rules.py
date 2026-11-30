@@ -113,6 +113,7 @@ class RuleEngine:
                     statement=country.strategic_intent.get("statement", ""),
                     triggers=country.strategic_intent.get("triggers", []),
                     source=country.strategic_intent.get("source", "llm"),
+                    strategic_intent=deepcopy(country.strategic_intent),
                 )
         self.state.record(
             "agent_decision",
@@ -219,11 +220,22 @@ class RuleEngine:
             source_city = max(country.cities, key=lambda city: city.population)
             settlers = min(1500, max(0, source_city.population - 2000))
             source_city.population -= settlers
-            city_number = len(country.cities) + 1
+            existing_nums = [
+                int(existing.city_id[len(f"{actor}-C"):])
+                for existing in country.cities
+                if existing.city_id.startswith(f"{actor}-C") and existing.city_id[len(f"{actor}-C"):].isdigit()
+            ]
+            city_number = max(existing_nums, default=len(country.cities)) + 1
+            existing_names = {existing.name for existing in country.cities}
+            ordinal = len(country.outposts)
+            chosen_name = _city_name(self.state.world.tile(coord), ordinal)
+            while chosen_name in existing_names:
+                ordinal += 1
+                chosen_name = _city_name(self.state.world.tile(coord), ordinal)
             from core.society import default_zone
             city = CityState(
                 city_id=f"{actor}-C{city_number}",
-                name=_city_name(self.state.world.tile(coord), len(country.outposts)),
+                name=chosen_name,
                 center=coord,
                 population=settlers,
                 focus="balanced",
@@ -424,6 +436,11 @@ class RuleEngine:
                 )
             if spec.get("requires_river") and not river_bank(self.state.world,coord):
                 raise ActionRejected("REQUIRES_RIVER", f"{building} 必须建在紧邻河流的岸上陆地")
+            if building == "TRADE_PORT" and not any(
+                is_water(self.state.world.tiles.get(nb))
+                for nb in self.state.world.neighbors(*coord)
+            ):
+                raise ActionRejected("REQUIRES_WATER_ACCESS", "远洋商港必须建在沿海或临河的岸上陆地")
             limit = spec.get("max_per_country")
             if limit is not None:
                 existing = sum(value == building for value in country.buildings.values())
