@@ -216,8 +216,7 @@ class LiveSession:
                             self.finished = True
                             should_save = True
                     if day >= self.maximum_day:
-                        self.paused = True
-                        self.finished = True
+                        self.maximum_day = monthly.after_months(self.maximum_day, 12)
                         should_save = True
                     else:
                         should_save = True
@@ -358,8 +357,7 @@ class LiveSession:
                 self._emit_ruler_messages()
                 self.save_current()
                 if self.simulation.state.day_index >= self.maximum_day:
-                    self.finished = True
-                    self.paused = True
+                    self.maximum_day = monthly.after_months(self.maximum_day, 12)
             elif action == "speed":
                 speed = float(value)
                 if not 0.25 <= speed <= 64:

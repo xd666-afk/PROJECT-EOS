@@ -2366,7 +2366,7 @@ function renderTop(){
   applyEraTheme(country.era||STATE.era);
   $('eraLine').textContent=(country.era?.short||'时代')+' · '+(country.era?.name||'');
   $('date').textContent=STATE.date;
-  $('nextPlan').textContent=`游戏月 ${STATE.day} / ${STATE.maximum_day} · 下一规划 ${nextPlanning()} 月`;
+  $('nextPlan').textContent=`游戏月 ${STATE.day} · 下一规划 ${nextPlanning()} 月`;
   $('pauseBtn').textContent=STATE.paused?'继续':'暂停';
   for(const b of document.querySelectorAll('.speed'))b.classList.toggle('on',Number(b.dataset.speed)===STATE.speed);
   $('observeBtn').classList.toggle('on',STATE.mode==='observer');
@@ -3298,7 +3298,7 @@ function renderIfChanged(){
   const editingRight=active&&['SELECT','INPUT'].includes(active.tagName)&&active.closest('.right');
   renderTop();renderCountries();if(!editingRight)renderRight();updateMapLegend();render();
   if(!$('techModal').hidden)renderTechTree();
-  if(STATE?.finished&&!endShown)showEndScreen();
+  if(STATE?.finished&&STATE?.victory?.winner&&!endShown)showEndScreen();
 }
 function showEndScreen(){
   if(!STATE||endShown)return;endShown=true;

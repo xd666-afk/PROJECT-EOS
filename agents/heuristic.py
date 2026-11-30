@@ -445,7 +445,8 @@ class HeuristicAgent(CountryAgent):
             trade = incoming[0]
             affordable = country["treasury"] >= trade["request_treasury"]
             fair = trade["request_treasury"] <= max(0.5, trade["offer_food"] * 0.75)
-            operation = "ACCEPT" if affordable and fair else "REJECT"
+            needs_food = country["food"] < profile["trade_food"]
+            operation = "ACCEPT" if affordable and fair and needs_food else "REJECT"
             actions.append({
                 "type": "TRADE", "operation": operation,
                 "proposal_id": trade["proposal_id"],
@@ -613,13 +614,17 @@ class HeuristicAgent(CountryAgent):
                 })
 
         outgoing = observation["pending_outgoing_trades"]
-        if country["food"] > profile["trade_food"] and not outgoing and len(actions) < 4:
+        recent_trade_cooldown = any(
+            row.get("kind") == "TRADE" and (observation["world_day"] - int(row.get("created_day", -9999))) < 180
+            for row in (diplomacy.get("ledger") or {}).get("outgoing", [])
+        )
+        if country["food"] > profile["trade_food"] and not outgoing and not recent_trade_cooldown and len(actions) < 4:
             # A trading partner chosen from the whole continent would be a realm this one is
             # busy invading, and the engine refuses trade with it: rotate over the peaceful.
             partners = sorted(set(observation["known_countries"]) - {self.country_id} - set(wars))
             if partners:
                 # Deterministic rotation without relying on model output or hidden state.
-                target = partners[(observation["world_day"] // 90) % len(partners)]
+                target = partners[(observation["world_day"] // 180) % len(partners)]
                 actions.append({
                     "type": "TRADE", "operation": "PROPOSE", "target": target,
                     "offer_food": 5.0, "request_treasury": 3.0,
