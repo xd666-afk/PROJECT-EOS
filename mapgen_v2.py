@@ -249,7 +249,7 @@ def _meander_reach(
     wavelength: float,
     phase: float,
 ) -> list[tuple[int, int]] | None:
-    if len(cells) < 5:
+    if len(cells) < 7:
         return None
     points = [_hex_center(*cell) for cell in cells]
     smoothed = _chaikin(points, 2)
@@ -913,22 +913,42 @@ def _find_inland_lakes(
         cells: list[tuple[int, int]] = []
         while heap and len(cells) < target:
             _, level, y, x = heapq.heappop(heap)
-            if level > start_elev + 34:
+            if level > start_elev + 42:
                 continue
             cells.append((x, y))
             for nx, ny in worldgen.neighbors(x, y, width, height):
                 if (nx, ny) in seen or not land[ny, nx] or lake_mask[ny, nx]:
                     continue
-                if abs(nx - lowest[0]) > 4 or abs(ny - lowest[1]) > 4:
+                if worldgen.hex_distance((nx, ny), lowest) > 7:
                     continue
                 if not (2 <= nx < width - 2 and 2 <= ny < height - 2):
                     continue
                 seen.add((nx, ny))
-                ring = worldgen.hex_distance((nx, ny), (lowest[0], lowest[1]))
-                rank = ring * 4.5 + max(0.0, float(elev[ny, nx]) - start_elev) / 10.0
+                ring = worldgen.hex_distance((nx, ny), lowest)
+                elev_diff = max(0.0, float(elev[ny, nx]) - start_elev)
+                # Flood-fill by terrain contour first with mild compactness so lakes hug natural valleys.
+                rank = elev_diff * 1.2 + ring * 1.4
                 heapq.heappush(heap, (rank, float(elev[ny, nx]), ny, nx))
         if len(cells) < 4:
             continue
+        # Smooth shoreline: fill 1-hex interior holes and trim 1-neighbor spikes.
+        cell_set = set(cells)
+        hole_fills = [
+            (nx, ny)
+            for cx0, cy0 in list(cell_set)
+            for nx, ny in worldgen.neighbors(cx0, cy0, width, height)
+            if (nx, ny) not in cell_set and land[ny, nx] and not lake_mask[ny, nx]
+            and sum(1 for nn in worldgen.neighbors(nx, ny, width, height) if nn in cell_set) >= 4
+        ]
+        cell_set.update(hole_fills)
+        if len(cell_set) > 5:
+            trimmed = {
+                p for p in cell_set
+                if sum(1 for nn in worldgen.neighbors(p[0], p[1], width, height) if nn in cell_set) >= 2
+            }
+            if len(trimmed) >= 4:
+                cell_set = trimmed
+        cells = list(cell_set)
         level = max(float(elev[y, x]) for x, y in cells) + .4
         for x, y in cells:
             lake_mask[y, x] = True
@@ -1126,11 +1146,25 @@ def _shape_rivers(
             return True
 
         average = sum(int(basin[y, x]) for x, y in reach) / len(reach)
-        amplitude = .75 + .85 * min(1.0, average / 320.0)
-        wavelength = 7.2 + 2.8 * ((seed + index * 37) % 100) / 100.0
+        # Gentle alluvial meandering with long wavelength so hex rivers flow smoothly without harsh zig-zags.
+        amplitude = .22 + .26 * min(1.0, average / 320.0)
+        wavelength = 11.5 + 5.0 * ((seed + index * 37) % 100) / 100.0
         phase = ((seed * 131 + index * 977) % 360) / 180.0 * math.pi
         curved = _meander_reach(reach, elev, land_ok, amplitude, wavelength, phase)
         cells = curved or reach
+        # Prune sharp hairpins / 2-wide self-touching detours so rivers stay clean and 1-cell wide.
+        if len(cells) >= 4:
+            pruned = [cells[0]]
+            idx = 0
+            while idx < len(cells) - 1:
+                jumped = idx + 1
+                for nxt in range(len(cells) - 1, idx + 1, -1):
+                    if worldgen.hex_distance(cells[idx], cells[nxt]) == 1:
+                        jumped = nxt
+                        break
+                pruned.append(cells[jumped])
+                idx = jumped
+            cells = pruned
         for x, y in cells:
             source = min(
                 reach,
@@ -1173,6 +1207,29 @@ def _shape_rivers(
                     "kind": "endorheic" if lake_id else "exorheic",
                     "terminal_lake_id": lake_id,
                 }
+    # Prune isolated 1-2 cell floating river stubs that do not touch ocean or a lake.
+    visited_stubs: set[tuple[int, int]] = set()
+    for y in range(height):
+        for x in range(width):
+            if not shaped[y, x] or (x, y) in visited_stubs:
+                continue
+            comp: list[tuple[int, int]] = []
+            stack = [(x, y)]
+            visited_stubs.add((x, y))
+            touches_water = False
+            while stack:
+                cx0, cy0 = stack.pop()
+                comp.append((cx0, cy0))
+                for nx, ny in worldgen.neighbors(cx0, cy0, width, height):
+                    if not land[ny, nx] or lake_mask[ny, nx]:
+                        touches_water = True
+                    elif shaped[ny, nx] and (nx, ny) not in visited_stubs:
+                        visited_stubs.add((nx, ny))
+                        stack.append((nx, ny))
+            if len(comp) <= 2 and not touches_water:
+                for rx, ry in comp:
+                    shaped[ry, rx] = False
+                    meta.pop((rx, ry), None)
     max_basin = max((item["basin"] for item in meta.values()), default=1)
     return shaped, meta, max_basin
 
