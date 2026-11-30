@@ -260,6 +260,11 @@ class Economy:
         tax_income *= factor(self.state, country.country_id, "tax")
         account(self.state, country.country_id, "tax", normal_tax, tax_income)
         upkeep = (len(country.buildings) + len(country.roads)) * self.config["building_upkeep_per_day"] * (1 - bonus(country, self.config, "upkeep_discount"))
+        from core.frontier import empire_capacity
+        cap_info = empire_capacity(country, self.config)
+        if cap_info["overextension_cities"] > 0:
+            upkeep *= float(cap_info["upkeep_multiplier"])
+            country.stability = max(0.0, country.stability - float(cap_info["stability_drag_per_day"]))
         food_per_1000 = self.config["food_per_1000_people_per_day"]
         consumption = country.population / 1000.0 * food_per_1000
         logistics_loss = 0.0

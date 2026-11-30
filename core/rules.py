@@ -127,6 +127,32 @@ class RuleEngine:
         action_type = action["type"]
         if action_type == "NO_OP":
             return {"no_op": True}
+        if action_type == "CLAIM_BORDER":
+            city = next((item for item in country.cities if item.city_id == action["city_id"]), None)
+            if city is None:
+                raise ActionRejected("UNKNOWN_CITY", "城市不存在或不属于本国")
+            coord = (action["tile"]["col"], action["tile"]["row"])
+            tile = self.state.world.tile(coord)
+            from core.terrain import is_water
+            if not tile.get("land") or is_water(tile):
+                raise ActionRejected("INVALID_TERRAIN", "只能向相邻干燥陆地自然扩边")
+            if any(coord in other.tiles for other in self.state.countries.values()):
+                raise ActionRejected("TILE_ALREADY_OWNED", "目标地块已有归属")
+            if not any(hex_distance(coord, own) == 1 for own in city.tiles):
+                raise ActionRejected("NOT_ADJACENT", "自然扩边地块必须与该城城域相邻")
+            from core.society import default_zone
+            country.tiles.append(coord)
+            city.tiles.append(coord)
+            city.zones[coord] = default_zone(city.center, coord, tile)
+            self.state.record(
+                "city_border_expanded",
+                country_id=actor,
+                city_id=city.city_id,
+                city_name=city.name,
+                tile=action["tile"],
+                city_tiles=len(city.tiles),
+            )
+            return {"city_id": city.city_id, "tile": action["tile"], "city_tiles": len(city.tiles)}
         if action_type == "SETTLE":
             coord = (action["tile"]["col"], action["tile"]["row"])
             tile = self.state.world.tile(coord)
@@ -150,8 +176,10 @@ class RuleEngine:
             if not any(hex_distance(coord, own) == 1 for own in country.tiles):
                 raise ActionRejected("NOT_ADJACENT", "前哨必须与本国现有领土相邻")
             expansion = self.state.config["expansion"]
-            if len(country.outposts) >= expansion["max_outposts"]:
-                raise ActionRejected("OUTPOST_LIMIT", "已达到前哨数量上限")
+            from core.frontier import effective_max_outposts
+            max_outposts = effective_max_outposts(country, self.state.config)
+            if len(country.outposts) >= max_outposts:
+                raise ActionRejected("OUTPOST_LIMIT", f"已达到当前帝国行政承载上限（{max_outposts} 座新城）")
             if country.population < expansion["minimum_population"]:
                 raise ActionRejected("POPULATION_REQUIRED", "人口不足以支持开拓")
             cost = float(expansion["treasury_cost"])
@@ -711,9 +739,22 @@ class RuleEngine:
         return True
 
     def _expand_frontiers(self) -> None:
-        """AI frontier office: expand only when the country has waited long enough."""
-        from core.frontier import choose_frontier, frontier_ready
+        """Natural city border growth + AI frontier outpost expansion."""
+        from core.frontier import choose_border_growth, choose_frontier, frontier_ready
 
+        # 1. Civ-6 style natural city border growth every 90 days (quarterly) for all realms
+        if self.state.day_index >= 90 and self.state.day_index % 90 == 0:
+            for country in list(self.state.countries.values()):
+                growth = choose_border_growth(self.state, country)
+                if growth is None:
+                    continue
+                city_id, coord = growth
+                self.apply_action(
+                    country.country_id,
+                    {"type": "CLAIM_BORDER", "city_id": city_id, "tile": {"col": coord[0], "row": coord[1]}},
+                )
+
+        # 2. AI frontier outpost settlement
         expansion = self.state.config["expansion"]
         interval = int(expansion.get("ai_interval_days", 120))
         reserve = float(expansion.get("ai_treasury_reserve", 20.0))

@@ -165,6 +165,7 @@ def build_observation(state, country_id: str) -> dict[str, Any]:
             "city_tier": tier,
             "specialization": specialty,
             "outposts": len(country.outposts),
+            "empire_capacity": __import__("core.frontier", fromlist=["empire_capacity"]).empire_capacity(country, state.config),
             "army_strength": country.army_strength,
             "army_cap": field_cap(country.buildings.values(), state.config),
             "army_units": dict(country.army_units),

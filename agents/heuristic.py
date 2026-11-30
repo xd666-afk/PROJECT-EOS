@@ -650,7 +650,8 @@ class HeuristicAgent(CountryAgent):
         expansion = rules["expansion"]
         if len(actions) >= profile["expand_actions"]:
             return None
-        if country["outposts"] >= expansion["max_outposts"]:
+        max_outposts = int((country.get("empire_capacity") or {}).get("max_outposts", expansion["max_outposts"]))
+        if country["outposts"] >= max_outposts:
             return None
         if country["treasury"] < expansion["treasury_cost"] + profile["expand_reserve"]:
             return None

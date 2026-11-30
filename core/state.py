@@ -1441,6 +1441,7 @@ class GameState:
                     "projects": len(country.projects),
                     "construction": __import__("core.construction", fromlist=["construction_summary"]).construction_summary(self, country),
                     "labor": __import__("core.labor", fromlist=["labor_snapshot"]).labor_snapshot(country, self.config),
+                    "empire_capacity": __import__("core.frontier", fromlist=["empire_capacity"]).empire_capacity(country, self.config),
                     "contacts": country.contacts,
                     "diplomacy": {
                         "relations": {
