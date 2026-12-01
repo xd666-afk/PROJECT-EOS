@@ -17,7 +17,7 @@ function renderStrategyHeader(){
   const meta=countryMeta(id),economy=c.last_economy||{},playing=!!STATE.countries[STATE.player_country];
   document.documentElement.style.setProperty('--realm-accent',countryColor(id));
   document.documentElement.style.setProperty('--accent','#d3b16d');
-  $('realmEmblem').textContent=id;$('realmName').textContent=meta?.name||id;
+  renderRealmFlag(selectedCountry);$('realmName').textContent=meta?.name||id;
   $('realmHome').title=`${playing?'正在治理':'正在查看'} ${meta?.name||id} · 点击打开国家概览`;
   $('eraLine').textContent=`${c.era?.short||'文明'} · ${playing?'玩家执政':'观战视角'}`;
   $('powerBar').innerHTML=`
@@ -261,6 +261,7 @@ canvas.addEventListener('contextmenu',event=>{
 });
 document.addEventListener('keydown',event=>{
   if(!gameLoaded||!STATE||event.repeat)return;
+  if($('flagEditorModal').open)return;
   if(event.target.closest('input,select,textarea,summary,[contenteditable=true]'))return;
   if(event.key==='Escape'&&activeDeck==='world'&&(roadPlan||strategyCommand==='move')){
     event.preventDefault();event.stopImmediatePropagation();runStrategyCommand('cancel');return;

@@ -146,6 +146,7 @@ def normalize_draft(payload: dict[str, Any]) -> dict[str, Any]:
                 "color": item.get("color"),
                 "archetype": item.get("archetype"),
                 "population": item.get("population"),
+                "flag": item.get("flag"),
             }
             for item in polities
         ]
@@ -386,6 +387,7 @@ def build_world_from_draft(payload: dict[str, Any], seed: int | None = None) -> 
         tile = tiles[capital]
         polities.append({
             "id": identifiers[index],
+            "flag": mapgen.polity_flag(country, world_seed, identifiers[index]),
             "name": country["name"],
             "type": country["archetype"],
             "color": country["color"],

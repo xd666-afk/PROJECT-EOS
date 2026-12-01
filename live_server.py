@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import threading
 import time
 from datetime import datetime, timezone
@@ -29,6 +30,7 @@ from agents.llm_adapter import (
 from agents.personality import normalize_personality, personality_definition, personality_label
 from agents.providers import provider_payload, resolve_simple_settings
 from agents.scheduler import AgentScheduler
+from core.flags import catalog_payload, generate_flag, validate_flag
 from core.messages import compose_ruler_messages, record_ruler_messages
 from core.military import Military
 from core.simulation import Simulation
@@ -100,6 +102,7 @@ def project_world(world_data: dict) -> dict:
             ),
             "archetype": polity.get("type"),
             "capital": polity["capital"],
+            **({"flag": polity["flag"]} if polity.get("flag") is not None else {}),
         })
     tiles = [
         [
@@ -421,6 +424,27 @@ class LiveSession:
                 "speed": self.speed,
                 "player_country": self.player_country,
             }
+
+    def set_country_flag(self, country_id: str, flag, randomize: bool = False) -> dict:
+        if not isinstance(country_id, str) or not isinstance(randomize, bool):
+            raise ValueError("请提供国家编号和有效的随机选项。")
+        with self.lock:
+            state = self.simulation.state
+            country = state.countries.get(country_id)
+            if country is None:
+                raise ValueError("找不到这个国家。")
+            previous = country.flag
+            if randomize:
+                polity = state.world.polities[country_id]
+                flag = generate_flag(secrets.randbits(64), country_id, polity.get("color"), polity.get("type"))
+            country.flag = validate_flag(flag) if flag is not None else None
+            try:
+                if self.current_save_id is not None:
+                    self.save_current()
+            except OSError as exc:
+                country.flag = previous
+                raise ValueError("旗帜保存失败，请检查存档目录后重试。") from exc
+            return {"ok": True, "country_id": country_id, "flag": deepcopy(country.flag)}
 
     def start_new_game(
         self,
@@ -1421,8 +1445,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "error": str(exc)}, 404)
         elif path == "/api/agents":
             self._json(self.session.agent_payload())
+        elif path == "/api/flags/catalog":
+            self._json({"flag_catalog": catalog_payload()})
         elif path == "/api/setup":
-            from mapgen import ARCHETYPES, CORE_TILES, DEFAULT_COUNTRIES
+            from mapgen import ARCHETYPES, CORE_TILES, DEFAULT_COUNTRIES, country_ids
             from mapgen_custom import DRAFT_HEIGHT, DRAFT_WIDTH, palette
 
             movement = self.session.rules["movement"]
@@ -1430,7 +1456,11 @@ class Handler(BaseHTTPRequestHandler):
             self._json({
                 "map_sizes": [{"id": key, **value} for key, value in MAP_SIZES.items()],
                 "default_map_size": DEFAULT_MAP_SIZE,
-                "countries": DEFAULT_COUNTRIES,
+                "countries": [
+                    {**country, "flag_preview": generate_flag(2000, country_id, country["color"], country["archetype"])}
+                    for country_id, country in zip(country_ids(len(DEFAULT_COUNTRIES)), DEFAULT_COUNTRIES)
+                ],
+                "flag_catalog": catalog_payload(),
                 "archetypes": ARCHETYPES,
                 "core_tiles": CORE_TILES,
                 "draft": {
@@ -1491,6 +1521,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/control", "/api/action", "/api/agents", "/api/agents/test",
             "/api/agents/budget", "/api/agents/personality", "/api/new_game", "/api/saves",
             "/api/map_preview", "/api/march_preview", "/api/road_preview", "/api/building_preview",
+            "/api/country/flag", "/api/flags/preview",
             "/api/situations", "/api/chronicle/export", "/api/chronicle/compile",
             "/api/settings/api", "/api/settings/api/test",
         }:
@@ -1519,7 +1550,24 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.session.test_api_settings()
                 self._json(result, monthly_fields=False)
                 return
-            if self.path == "/api/situations":
+            if self.path == "/api/country/flag":
+                if "flag" not in payload and payload.get("randomize") is not True:
+                    raise ValueError("请提供旗帜，或选择随机生成。")
+                result = self.session.set_country_flag(
+                    payload.get("country_id"), payload.get("flag"), payload.get("randomize", False)
+                )
+            elif self.path == "/api/flags/preview":
+                country_id, color, archetype = (payload.get(key) for key in ("country_id", "color", "archetype"))
+                if not isinstance(country_id, str) or not 1 <= len(country_id) <= 32:
+                    raise ValueError("请提供有效的国家编号。")
+                seed = payload.get("seed")
+                if seed is not None and type(seed) is not int:
+                    raise ValueError("预览种子必须是整数。")
+                result = {"ok": True, "flag": generate_flag(
+                    secrets.randbits(64) if seed is None else seed, country_id, color,
+                    archetype if isinstance(archetype, str) else None,
+                )}
+            elif self.path == "/api/situations":
                 result = self.session.change_situation(payload)
             elif self.path == "/api/agents/test":
                 result = self.session.test_agent(str(payload.get("country_id", "")))

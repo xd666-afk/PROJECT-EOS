@@ -752,7 +752,84 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
 <link rel="stylesheet" href="/assets/ui/situations.css">
 <link rel="stylesheet" href="/assets/ui/compact.css">
 <link rel="stylesheet" href="/assets/ui/chronicle.css">
-<script src="/assets/ui/territory.js"></script>
+<style>
+:root,:root[data-era-theme="era-bronze"]{--topbar-glow:#c5894933;--border-glow:#a47c525e}
+:root[data-era-theme="era-classical"]{--topbar-glow:#a3c7bd32;--border-glow:#80a99f75}
+:root[data-era-theme="era-medieval"]{--topbar-glow:#7e91c63b;--border-glow:#8499cc70}
+:root[data-era-theme="era-early-modern"]{--topbar-glow:#ce796043;--border-glow:#c1877375}
+.topbar,.res,.stat,.split b,.labor-cell b,.rank-score{font-variant-numeric:tabular-nums}
+.topbar,.rail,.right,.modal-card{box-shadow:inset 0 1px 0 rgba(255,255,255,0.06)}
+#app .topbar{background-image:radial-gradient(ellipse at 35% 0,var(--topbar-glow),transparent 74%);border-bottom-color:var(--border-glow)}
+#app :is(.rail,.right,.modal){border-color:var(--border-glow)}
+.mapwrap::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 45%,transparent 52%,rgba(2,12,19,.16) 100%)}
+.flag-svg{display:inline-block;flex:none;vertical-align:middle}
+.flag-inline{display:inline-flex;align-items:center;gap:7px}
+.realm-identity{display:flex;align-items:center;gap:7px;min-width:0;flex:0 0 164px}
+.realm-identity .realm-home{flex:1 1 auto}
+#realmEmblem{width:38px;min-width:38px;padding:3px;height:30px;flex:none;cursor:pointer}
+#realmEmblem .flag-svg{display:block}
+#worldLeft #countries{display:grid!important}
+#worldLeft #countries .country{min-width:0}
+#worldLeft #countries .country b{overflow:hidden;text-overflow:ellipsis}
+.flag-setup-actions,.flag-stack-row,.flag-footer,.flag-preview-actions{display:flex;align-items:center;gap:7px}
+.flag-setup-actions button{font-size:11px}
+.flag-editor{color:var(--ink);background:#12232c;border:1px solid #65746f;border-radius:10px;
+  width:min(840px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:0;box-shadow:0 24px 100px #000a}
+.flag-editor::backdrop{background:#040e14ba}
+.flag-editor-head,.flag-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 20px}
+.flag-editor-head{border-bottom:1px solid #3d4d4f}
+.flag-editor-head h2,.flag-editor h3{margin:0}
+.flag-editor-head h2{font-size:20px}
+.flag-editor-head p{color:var(--muted);margin:2px 0 0}
+.flag-editor button{min-height:32px}
+.flag-columns{display:grid;grid-template-columns:minmax(0,255px) minmax(0,1fr);gap:18px;padding:18px 20px}
+.flag-preview{align-self:start;border:1px solid #405458;border-radius:8px;padding:12px;
+  background:radial-gradient(ellipse at 40% 12%,#20383c,#0b1b24 73%)}
+#flagLargePreview{line-height:0;filter:drop-shadow(0 6px 8px #040c12a8)}
+#flagLargePreview .flag-svg{width:100%;height:auto}
+.flag-shield-row{display:flex;align-items:center;gap:10px;margin:12px 0;color:var(--muted)}
+#flagShieldPreview{display:block;width:42px;height:48px;line-height:0;filter:drop-shadow(0 2px 3px #020a10b0)}
+#flagShieldPreview .flag-svg{width:42px;height:48px}
+.flag-fields{display:grid;gap:14px;min-width:0}
+.flag-fields section{min-width:0;display:grid;gap:8px}
+.flag-fields h3{font-size:14px}
+.flag-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.flag-section-head small,.flag-pattern-empty{color:var(--muted)}
+.flag-palette{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.flag-palette button{min-height:24px;width:24px;height:24px;padding:0;background:var(--flag-color);border:1px solid #75878b;border-radius:4px}
+.flag-palette button[aria-pressed="true"]{outline:2px solid #f8e3aa;outline-offset:1px}
+.flag-color-label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:11px}
+.flag-color-label input{width:27px;height:25px;padding:0;background:transparent;border:0;cursor:pointer}
+.flag-stack-row{padding:3px;border:1px solid #3b5056;border-radius:6px}
+.flag-stack-row + .flag-stack-row{margin-top:4px}
+.flag-stack-row.selected{border-color:#d6aa5d}
+.flag-layer-select{flex:1;min-width:0;display:flex;align-items:center;gap:7px;background:transparent;border:0;text-align:left}
+.flag-layer-swatch{width:13px;height:13px;flex:none;border-radius:2px;border:1px solid #bdc7c4;background:var(--flag-color)}
+.flag-reorder{flex:none;width:30px;padding:0}
+.flag-groups,.flag-patterns{display:flex;gap:5px;flex-wrap:wrap}
+.flag-groups button[aria-selected="true"],.flag-patterns button[aria-pressed="true"]{border-color:#e1bd78;background:#37423b}
+.flag-patterns button{display:grid;justify-items:center;gap:4px;padding:5px 7px;min-width:64px;font-size:10px}
+.flag-footer{position:sticky;bottom:0;justify-content:flex-end;background:#12232c;border-top:1px solid #3d4d4f}
+#flagError{margin:0 auto 0 0;color:#ffb8a2}
+@media(max-width:1200px){.realm-identity{flex-basis:146px}}
+@media(max-width:900px){.realm-identity{flex-basis:134px}}
+@media(max-width:620px){
+  .realm-identity{flex-basis:113px;gap:5px}
+  .flag-columns{grid-template-columns:1fr;gap:10px;padding:12px}
+  .flag-preview{display:grid;grid-template-columns:minmax(0,160px) 1fr;align-items:center;gap:8px}
+  .flag-preview-actions{grid-column:1/-1;flex-wrap:wrap}
+  .flag-editor-head,.flag-footer{padding:10px 12px}
+}
+/* Keep the lower overlays in their own horizontal lanes. */
+@media(min-width:901px){
+  #mapLegend{left:8px;right:auto;bottom:57px;max-width:calc(40% - 16px)}
+  body.pending-map-order #mapLegend{bottom:126px}
+  #toast{left:55%;bottom:64px;max-width:calc(30% - 16px)}
+  #noticeStack{right:8px;bottom:57px;width:calc(30% - 16px);max-width:290px;transform:none}
+  #noticeStack .notice-bubble{width:100%;overflow-wrap:anywhere}
+}
+</style>
 <script src="/assets/ui/monthly.js"></script>
 </head>
 <body>
@@ -815,7 +892,7 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
     <button data-deck="system" title="系统与存档"><b>系</b><span>系统</span></button>
   </nav>
   <header class="topbar">
-    <button class="realm-home" id="realmHome" title="打开本国概览与财政"><span class="realm-emblem" id="realmEmblem">E</span><span><b id="realmName">PROJECT EOS</b><small id="eraLine">实时文明沙盘</small></span></button>
+    <div class="realm-identity"><button type="button" class="realm-emblem" id="realmEmblem" aria-label="自定义旗帜" title="自定义旗帜">E</button><button class="realm-home" id="realmHome" title="打开本国概览与财政"><span><b id="realmName">PROJECT EOS</b><small id="eraLine">实时文明沙盘</small></span></button></div>
     <div class="power" id="powerBar"></div><div id="hudUtilities"></div>
     <div class="timebox">
       <div class="hud-actions">
@@ -1194,6 +1271,32 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
     </div>
   </div>
 </div>
+<dialog class="flag-editor" id="flagEditorModal" aria-labelledby="flagEditorTitle">
+  <header class="flag-editor-head"><div><h2 id="flagEditorTitle">自定义旗帜</h2><p id="flagEditorCountry"></p></div>
+    <button type="button" data-flag-action="cancel" aria-label="关闭旗帜编辑器">×</button></header>
+  <div class="flag-columns">
+    <aside class="flag-preview" aria-label="旗帜预览">
+      <div id="flagLargePreview"></div>
+      <div class="flag-shield-row"><span id="flagShieldPreview" aria-hidden="true"></span><span>盾徽预览</span></div>
+      <div class="flag-preview-actions"><button type="button" data-flag-action="random">🎲 随机组合</button>
+        <button type="button" data-flag-action="reset" title="恢复打开时的旗帜">重置</button></div>
+    </aside>
+    <div class="flag-fields">
+      <section><h3>底色</h3><div id="flagBasePalette" class="flag-palette" role="group" aria-label="底色调色盘"></div></section>
+      <section><div class="flag-section-head"><h3>图案图层 <small id="flagLayerCount"></small></h3>
+        <button type="button" id="flagAddLayer" data-flag-action="add">＋ 添加图层</button></div>
+        <div id="flagLayerStack"></div></section>
+      <section id="flagLayerEditor" hidden><h3>当前图层</h3>
+        <div id="flagPatternGroups" class="flag-groups" role="tablist" aria-label="图案分类"></div>
+        <div id="flagPatternPicker" class="flag-patterns" role="tabpanel" aria-label="图案"></div>
+        <div id="flagLayerPalette" class="flag-palette" role="group" aria-label="图层调色盘"></div>
+      </section>
+    </div>
+  </div>
+  <footer class="flag-footer"><p id="flagError" role="status"></p>
+    <button type="button" data-flag-action="cancel">取消</button><button type="button" class="primary" data-flag-action="apply">应用旗帜</button>
+  </footer>
+</dialog>
 <script>
 const BIOME_COLORS={ocean:'#1b526d',lake:'#2f9fb2',alpine:'#8f9d99',tundra:'#9ba78f',
   desert:'#d1b475',steppe:'#b4b178',savanna:'#9db06c',grassland:'#789f70',
@@ -1244,6 +1347,118 @@ let hoveredTile=null;
 const $=id=>document.getElementById(id);
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function tileKey(col,row){return col+','+row;}
+// Flag silhouettes use the same 90 × 60 paths in SVG and Canvas2D.
+function flagStar(cx,cy,points,outer,inner){
+  const coordinates=Array.from({length:points*2},(_,i)=>{
+    const angle=i*Math.PI/points-Math.PI/2,radius=i%2?inner:outer;
+    return `${(cx+Math.cos(angle)*radius).toFixed(2)} ${(cy+Math.sin(angle)*radius).toFixed(2)}`;
+  });
+  return 'M'+coordinates.join(' L')+'Z';
+}
+function flagSawtooth(edge,tip){
+  return 'M0 '+edge+' H90 V'+tip+Array.from({length:18},(_,i)=>` L${85-i*5} ${i%2?tip:edge+(tip-edge)*.25}`).join('')+'Z';
+}
+const FLAG_PATHS={
+  half_vertical:'M0 0 H45 V60 H0 Z',
+  half_horizontal:'M0 0 H90 V30 H0 Z',
+  half_diagonal:'M0 0 H90 L0 60 Z',
+  stripe_center_v:'M34 0 H56 V60 H34 Z',
+  stripe_center_h:'M0 20 H90 V40 H0 Z',
+  stripe_small_v:'M11 0 H23 V60 H11 Z',
+  bend_dexter:'M0 0 H17 L90 48 V60 H73 L0 12 Z',
+  bend_sinister:'M0 48 L73 0 H90 V12 L17 60 H0 Z',
+  cross:'M38 0 H52 V23 H90 V37 H52 V60 H38 V37 H0 V23 H38 Z',
+  saltire:'M0 0 H11 L45 23 L79 0 H90 V8 L56 30 L90 52 V60 H79 L45 37 L11 60 H0 V52 L34 30 L0 8 Z',
+  chevron_bottom:'M0 60 L45 20 L90 60 Z',
+  chevron_top:'M0 0 L45 40 L90 0 Z',
+  canton_tl:'M0 0 H37 V24 H0 Z',
+  lozenge:'M45 4 L81 30 L45 56 L9 30 Z',
+  border:'M0 0 H90 V60 H0 Z M6 6 V54 H84 V6 Z',
+  border_indented:flagSawtooth(0,9)+flagSawtooth(60,51)+'M0 9 H6 V51 H0 Z M84 9 H90 V51 H84 Z',
+  sawtooth_top:flagSawtooth(0,13),
+  sawtooth_bottom:flagSawtooth(60,47),
+  charge_circle:'M58 30 A13 13 0 1 0 32 30 A13 13 0 1 0 58 30 Z',
+  charge_sun:flagStar(45,30,12,19,13),
+  charge_star:flagStar(45,30,5,18,7.5),
+  charge_crescent:'M54 13 A17 17 0 1 0 54 47 A19 19 0 0 1 54 13 Z',
+  charge_eagle:'M45 48 L40 39 L32 41 L36 33 L21 28 L17 16 L24 20 L36 24 L41 29 L40 19 L45 15 L51 16 L53 20 L48 20 L48 28 L55 24 L67 20 L73 16 L69 28 L54 33 L58 41 L50 39 Z',
+  charge_crown:'M28 38 L24 19 L36 27 L45 14 L54 27 L66 19 L62 38 Z M29 41 H61 V46 H29 Z',
+  charge_anchor:'M45 12 A6 6 0 1 0 45 24 A6 6 0 1 0 45 12 Z M45 15 A3 3 0 1 1 45 21 A3 3 0 1 1 45 15 Z M43 24 H47 V27 H56 V31 H47 V44 Q59 42 61 36 L57 38 L60 31 L67 36 H64 Q62 47 45 51 Q28 47 26 36 H23 L30 31 L33 38 L29 36 Q31 42 43 44 V31 H34 V27 H43 Z',
+  charge_crossed_swords:'M27 14 L36 18 L63 44 L60 47 L33 22 Z M52 39 L56 35 L65 44 L61 48 Z M63 14 L57 22 L30 47 L27 44 L54 18 Z M38 39 L29 48 L25 44 L34 35 Z',
+};
+const flagPaths=new Map(),flagTiles=new Map();
+let flagSvgSequence=0;
+const FLAG_EMPTY={base_color:'#182026',layers:[]};
+const FLAG_FOLDS=[
+  [0,'#12171c',.19],[.12,'#f8ead1',.16],[.27,'#f8ead1',.04],
+  [.42,'#12171c',.18],[.62,'#f8ead1',.13],[.78,'#f8ead1',.035],[1,'#12171c',.25],
+];
+const FLAG_SHEEN=[
+  [0,'#fff3d9',.12],[.4,'#fff3d9',0],[1,'#141923',.19],
+];
+const safeFlagColor=color=>typeof color==='string'&&/^#[0-9a-f]{6}$/i.test(color)?color:FLAG_EMPTY.base_color;
+function cleanRenderFlag(flag){
+  return {base_color:safeFlagColor(flag?.base_color),
+    layers:(Array.isArray(flag?.layers)?flag.layers:[]).slice(0,6)
+      .filter(layer=>layer&&Object.hasOwn(FLAG_PATHS,layer.pattern))
+      .map(layer=>({pattern:layer.pattern,color:safeFlagColor(layer.color)}))};
+}
+function renderFlagSVG(flag,width=24,height=16,shield=false){
+  if(!flag)return '';
+  const spec=cleanRenderFlag(flag),id='eos-flag-'+(++flagSvgSequence);
+  const artwork=spec.layers.map(layer=>`<path fill="${layer.color}" fill-rule="evenodd" d="${FLAG_PATHS[layer.pattern]}"/>`).join('');
+  const detail=width>=96,viewBox=shield?'0 0 42 48':'0 0 90 60';
+  const shieldOutline='M1 1H41V25C41 35 33 42 21 47C9 42 1 35 1 25Z';
+  const frame=shield?`<path d="${shieldOutline}"/>`:'<rect width="90" height="60" rx="2"/>';
+  const stops=values=>values.map(([offset,color,opacity])=>`<stop offset="${offset}" stop-color="${color}" stop-opacity="${opacity}"/>`).join('');
+  const cloth=`<rect width="90" height="60" fill="${spec.base_color}"/>${artwork}
+    <rect width="90" height="60" fill="url(#${id}-folds)"/><rect width="90" height="60" fill="url(#${id}-sheen)"/>`;
+  return `<svg class="flag-svg" xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${viewBox}" aria-hidden="true"><defs>
+    <clipPath id="${id}-frame">${frame}</clipPath>
+    <linearGradient id="${id}-folds" gradientUnits="userSpaceOnUse" x1="0" y1="8" x2="90" y2="55">${stops(FLAG_FOLDS)}</linearGradient>
+    <linearGradient id="${id}-sheen" x2="0%" y2="100%">${stops(FLAG_SHEEN)}</linearGradient>
+    ${detail?`<pattern id="${id}-weave" width="1.24" height=".92" patternUnits="userSpaceOnUse"><path d="M0 .24H1.24M.25 0V.92" stroke="#f7e9d3" stroke-opacity=".095" stroke-width=".23"/><path d="M0 .66H1.24M.83 0V.92" stroke="#111821" stroke-opacity=".13" stroke-width=".21"/></pattern>`:''}
+    </defs><g clip-path="url(#${id}-frame)">
+      ${shield?`<g transform="scale(.466667 .8)">${cloth}</g>`:cloth}
+      ${detail?`<rect width="90" height="60" fill="url(#${id}-weave)"/>
+        <rect x="1.4" y="1.4" width="87.2" height="57.2" rx="1" fill="none" stroke="#f1ddbc" stroke-opacity=".46" stroke-width=".46" stroke-dasharray="1 .7"/>
+        <path d="M3.1 0V60" stroke="#161a20" stroke-opacity=".23" stroke-width=".65"/>`:''}
+    </g>${shield?`<path d="${shieldOutline}" fill="none" stroke="#d2b382" stroke-width="1.15" stroke-opacity=".82"/>`:''}</svg>`;
+}
+function flagCanvas(flag){
+  if(!flag)return null;
+  const key=JSON.stringify(flag);
+  if(flagTiles.has(key)){
+    const image=flagTiles.get(key);flagTiles.delete(key);flagTiles.set(key,image);
+    return image;
+  }
+  const spec=cleanRenderFlag(flag),image=document.createElement('canvas');image.width=48;image.height=32;
+  const brush=image.getContext('2d');
+  brush.scale(48/90,32/60);
+  brush.beginPath();brush.roundRect(0,0,90,60,2);brush.clip();
+  brush.fillStyle=spec.base_color;brush.fillRect(0,0,90,60);
+  for(const {pattern,color} of spec.layers){
+    if(!flagPaths.has(pattern))flagPaths.set(pattern,new Path2D(FLAG_PATHS[pattern]));
+    brush.fillStyle=color;brush.fill(flagPaths.get(pattern),'evenodd');
+  }
+  for(const [gradient,stops] of [[brush.createLinearGradient(0,8,90,55),FLAG_FOLDS],
+    [brush.createLinearGradient(0,0,0,60),FLAG_SHEEN]]){
+    for(const [offset,color,opacity] of stops)gradient.addColorStop(offset,color+Math.round(opacity*255).toString(16).padStart(2,'0'));
+    brush.fillStyle=gradient;brush.fillRect(0,0,90,60);
+  }
+  flagTiles.set(key,image);
+  if(flagTiles.size>96)flagTiles.delete(flagTiles.keys().next().value);
+  return image;
+}
+function countryFlag(id){return STATE?.countries?.[id]?.flag||countryMeta(id)?.flag;}
+function renderRealmFlag(id){
+  const emblem=$('realmEmblem'),flag=countryFlag(id),key=JSON.stringify([id,flag]);
+  if(emblem.dataset.flagKey===key)return;
+  emblem.dataset.flagKey=key;
+  emblem.disabled=!STATE?.countries?.[id];
+  emblem.title=countryMeta(id)?.name?`自定义旗帜 · ${countryMeta(id).name}`:'自定义旗帜';
+  emblem.innerHTML=flag?renderFlagSVG(flag,30,20):esc(id||'E');
+}
 function getTile(col,row){return WORLD?.tileMap?.[tileKey(col,row)];}
 function countryMeta(id){return WORLD?.polities?.find(p=>p.id===id);}
 function unitName(id){return STATE?.unit_specs?.[id]?.label||id||'部队';}
@@ -1315,6 +1530,97 @@ function dynamicOwnerMap(){
   const owners={};
   if(STATE)for(const [cid,c] of Object.entries(STATE.countries))for(const [col,row] of (c.tiles||[]))owners[col+','+row]=cid;
   return owners;
+}
+/* Satellite control areas follow current ownership, including enclaves and holes. */
+let territoryCache={world:null,key:null,regions:[],front:new Path2D()};
+let territorySnapshot={state:null,world:null,key:'static',owners:{}};
+function currentTerritory(){
+  if(territorySnapshot.state!==STATE||territorySnapshot.world!==WORLD){
+    const key=STATE?Object.entries(STATE.countries).map(([id,c])=>
+      id+':'+(c.tiles||[]).map(p=>p.join(',')).join(';')+'@'+(c.at_war_with||[]).join(',')).join('|'):'static';
+    territorySnapshot={state:STATE,world:WORLD,key,owners:STATE?dynamicOwnerMap():atlas?.staticOwners||{}};
+  }
+  return territorySnapshot;
+}
+function territoryStateKey(){
+  return currentTerritory().key;
+}
+function buildTerritoryGeometry(owners,front){
+  const groups=new Map();
+  const wars=new Map(Object.entries(STATE?.countries||{}).map(([id,c])=>[id,new Set(c.at_war_with||[])]));
+  for(const [key,id] of Object.entries(owners)){
+    if(!id)continue;
+    if(!groups.has(id))groups.set(id,[]);
+    groups.get(id).push(key.split(',').map(Number));
+  }
+  return Array.from(groups,([id,tiles])=>{
+    const outline=new Path2D(),wash=new Path2D();
+    for(const tile of tiles){
+      const x=cx(tile),y=cy(tile),dirs=tile[1]&1?HEX_DIR_ODD:HEX_DIR_EVEN;
+      traceAtlasHex(wash,x,y,1.005);
+      dirs.forEach(([dx,dy],index)=>{
+        const neighbor=owners[tileKey(tile[0]+dx,tile[1]+dy)];
+        if(neighbor===id)return;
+        traceHexEdge(outline,x,y,index);
+        if(neighbor&&id<neighbor&&(wars.get(id)?.has(neighbor)||wars.get(neighbor)?.has(id)))traceHexEdge(front,x,y,index);
+      });
+    }
+    // Label the largest connected component, choosing an owned tile near its center.
+    const remaining=new Set(tiles.map(p=>p.join(',')));let largest=[];
+    while(remaining.size){
+      const first=remaining.values().next().value,queue=[first.split(',').map(Number)];remaining.delete(first);
+      for(let i=0;i<queue.length;i++){
+        const p=queue[i],dirs=p[1]&1?HEX_DIR_ODD:HEX_DIR_EVEN;
+        for(const [dx,dy] of dirs){const key=(p[0]+dx)+','+(p[1]+dy);if(remaining.delete(key))queue.push([p[0]+dx,p[1]+dy]);}
+      }
+      if(queue.length>largest.length)largest=queue;
+    }
+    const x=largest.reduce((sum,p)=>sum+cx(p),0)/largest.length,y=largest.reduce((sum,p)=>sum+cy(p),0)/largest.length;
+    const anchor=largest.reduce((best,p)=>Math.hypot(cx(p)-x,cy(p)-y)<Math.hypot(cx(best)-x,cy(best)-y)?p:best,largest[0]);
+    return {id,wash,outline,anchor,count:tiles.length};
+  });
+}
+function satelliteTerritories(owners){
+  const key=territoryStateKey();
+  if(territoryCache.world!==WORLD||territoryCache.key!==key){
+    const front=new Path2D();
+    territoryCache={world:WORLD,key,regions:buildTerritoryGeometry(owners,front),front};
+  }
+  return territoryCache.regions;
+}
+function drawSatelliteTerritories(scale,owners){
+  const regions=satelliteTerritories(owners);ctx.save();
+  ctx.lineJoin='round';ctx.lineCap='round';
+  for(const region of regions){
+    ctx.fillStyle=countryColor(region.id);ctx.globalAlpha=region.id===selectedCountry?.16:.12;
+    ctx.fill(region.wash);ctx.globalAlpha=1;
+  }
+  ctx.strokeStyle='rgba(4, 14, 20, 0.72)';ctx.lineWidth=3.6/scale;
+  for(const region of regions)ctx.stroke(region.outline);
+  for(const region of regions){
+    ctx.strokeStyle=countryColor(region.id);ctx.lineWidth=(region.id===selectedCountry?2.2:1.65)/scale;
+    ctx.stroke(region.outline);
+  }
+  ctx.strokeStyle='#9f3140';ctx.lineWidth=3/scale;ctx.stroke(territoryCache.front);
+  ctx.strokeStyle='#f8bb70';ctx.lineWidth=1.3/scale;ctx.setLineDash([4/scale,3/scale]);ctx.stroke(territoryCache.front);
+  ctx.restore();
+}
+function drawSatelliteControlLabels(scale,owners,occupied=[]){
+  const regions=satelliteTerritories(owners).slice().sort((a,b)=>Number(b.id===selectedCountry)-Number(a.id===selectedCountry)||b.count-a.count);
+  const w=mapPanel.clientWidth,h=mapPanel.clientHeight;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const region of regions){
+    const name=countryMeta(region.id)?.name||region.id,text=name+' · '+region.count+' 格';
+    ctx.font=`600 ${11/scale}px system-ui`;const width=ctx.measureText(text).width*scale+12;
+    const sx=baseOffX+panX+cx(region.anchor)*scale,sy=baseOffY+panY+cy(region.anchor)*scale;
+    const box={left:sx-width/2,right:sx+width/2,top:sy-35-scale,bottom:sy-13-scale};
+    if(box.right<0||box.left>w||box.bottom<0||box.top>h||occupied.some(b=>box.left<b.right+5&&box.right>b.left-5&&box.top<b.bottom+4&&box.bottom>b.top-4))continue;
+    occupied.push(box);
+    const x=(box.left-baseOffX-panX)/scale,y=(box.top-baseOffY-panY)/scale;
+    ctx.fillStyle='rgba(9,24,32,.88)';ctx.fillRect(x,y,width/scale,22/scale);
+    ctx.fillStyle=countryColor(region.id);ctx.fillRect(x,y,3/scale,22/scale);
+    ctx.fillStyle='#f0e8d1';ctx.fillText(text,cx(region.anchor),(box.top+11-baseOffY-panY)/scale);
+  }
+  ctx.restore();
 }
 function selectedTileData(){
   if(!selectedTile)return null;const raw=getTile(selectedTile[0],selectedTile[1]);
@@ -1534,37 +1840,50 @@ function smoothRoadPath(cells,owner){
   curved[curved.length-1]=[pts[pts.length-1][0],pts[pts.length-1][1]];
   return curved;
 }
-function strokeRoadPath(points){
-  if(points.length<2)return;
-  ctx.beginPath();
-  ctx.moveTo(points[0][0],points[0][1]);
-  for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);
-  ctx.stroke();
+const ROAD_TIERS={dirt_road:1,paved_road:2,railroad:3};
+const roadPaint=[
+  {case:'#463024',width:2.7,body:'#c28e58',inner:1.25},
+  {case:'#393735',width:3.7,body:'#d8d2c3',inner:2.1,center:'#a49c8e'},
+  {case:'#242c30',width:4.5,body:'#cfd8df',inner:1.05,ties:'#9a8265'},
+];
+function roadTier(cell){
+  const levels=STATE?.countries?.[cell.owner]?.road_levels;
+  const level=levels&&typeof levels==='object'?levels[tileKey(cell.col,cell.row)]:levels;
+  return ROAD_TIERS[level]||(Number(level)>=3?3:Number(level)>=2?2:1);
+}
+let roadPaintCache={world:null,state:null,paths:[]};
+function roadPaintPaths(){
+  if(roadPaintCache.world===WORLD&&roadPaintCache.state===STATE)return roadPaintCache.paths;
+  const paths=roadPaint.map(()=>new Path2D());
+  for(const {owner,chain} of roadChainsFromCells(roadEntityCells())){
+    let start=0,tier=roadTier(chain[0]);
+    for(let end=1;end<chain.length;end++){
+      const next=roadTier(chain[end]);
+      if(next===tier&&end<chain.length-1)continue;
+      const points=smoothRoadPath(chain.slice(start,end+1),owner);
+      points.forEach(([x,y],i)=>i?paths[tier-1].lineTo(x,y):paths[tier-1].moveTo(x,y));
+      start=end;tier=next;
+    }
+  }
+  roadPaintCache={world:WORLD,state:STATE,paths};
+  return paths;
 }
 function drawRoadNetwork(scale,strong=false){
-  const cells=roadEntityCells();
-  if(!cells.length)return;
-  const paths=roadChainsFromCells(cells).map(item=>smoothRoadPath(item.chain,item.owner));
-  if(!paths.length)return;
-  ctx.save();
-  ctx.lineCap='round';ctx.lineJoin='round';
-  ctx.save();
-  ctx.translate(.045,.075);
-  ctx.strokeStyle='rgba(0,0,0,.24)';
-  ctx.lineWidth=Math.max(.09,2.3/scale);
-  for(const path of paths)strokeRoadPath(path);
-  ctx.restore();
-  ctx.strokeStyle='rgba(44,27,17,.94)';
-  ctx.lineWidth=Math.max(.075,2.0/scale);
-  for(const path of paths)strokeRoadPath(path);
-  ctx.strokeStyle=(strong||scale<12)?roadColor(true):roadColor(false);
-  ctx.lineWidth=Math.max(.04,(scale<12?1.35:1.05)/scale);
-  for(const path of paths)strokeRoadPath(path);
-  if(scale>13){
-    ctx.strokeStyle='rgba(255,232,190,.30)';
-    ctx.lineWidth=Math.max(.018,.45/scale);
-    for(const path of paths)strokeRoadPath(path);
-  }
+  const paths=roadPaintPaths(),boost=strong?1.12:1;
+  ctx.save();ctx.lineJoin='round';
+  paths.forEach((path,i)=>{
+    const paint=roadPaint[i];
+    const stroke=(color,width)=>{ctx.strokeStyle=color;ctx.lineWidth=width*boost/scale;ctx.stroke(path);};
+    ctx.lineCap='round';
+    stroke(paint.case,paint.width);
+    if(paint.ties){
+      // A wide, short dash gives each sleeper a perpendicular footprint.
+      ctx.lineCap='butt';ctx.setLineDash([.85/scale,3/scale]);stroke(paint.ties,3.6);
+      ctx.setLineDash([]);ctx.lineCap='round';
+    }
+    stroke(paint.body,paint.inner);
+    if(paint.center)stroke(paint.center,.65);
+  });
   ctx.restore();
 }
 function marchBreakdown(route){
@@ -1607,10 +1926,12 @@ function drawMarchRoute(army,cid,scale){
   const end=route[route.length-1],x=cx(end),y=cy(end);
   hexPath(x,y,.6);ctx.globalAlpha=.26;ctx.fillStyle=color;ctx.fill();
   ctx.globalAlpha=.95;ctx.lineWidth=Math.max(.05,.13/scale);ctx.strokeStyle=color;ctx.stroke();
-  if(order.purpose==='ATTACK'){
-    ctx.globalAlpha=1;ctx.fillStyle='#ffe9a8';ctx.font=`600 ${.62}px system-ui`;
-    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('⚔',x,y+.02);
-  }
+  const previous=route[route.length-2];
+  const angle=Math.atan2(y-cy(previous),x-cx(previous)),length=Math.max(.34,6/scale);
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+  ctx.beginPath();ctx.moveTo(length,0);ctx.lineTo(-length*.45,-length*.55);ctx.lineTo(-length*.45,length*.55);ctx.closePath();
+  ctx.fillStyle=order.purpose==='ATTACK'?'#ffe5a2':color;
+  ctx.strokeStyle='#081820';ctx.lineWidth=1.5/scale;ctx.stroke();ctx.fill();ctx.restore();
   ctx.globalAlpha=1;ctx.restore();
 }
 function threatColumn(row){
@@ -1800,7 +2121,92 @@ function elevationColor(elev){
   }
   return 'rgb(238,238,230)';
 }
+const BATHYMETRY=['#1d5569','#133e50','#0c2a38'];
+const HEX_VERTICES=Array.from({length:6},(_,i)=>{
+  const angle=(i*60-30)*Math.PI/180;
+  return [Math.cos(angle),Math.sin(angle)];
+});
+let atlas=null;
+function traceHexEdge(path,x,y,side,radius=1){
+  const start=(6-side)%6,end=(start+1)%6;
+  const [ax,ay]=HEX_VERTICES[start],[bx,by]=HEX_VERTICES[end];
+  path.moveTo(x+ax*radius,y+ay*radius);
+  path.lineTo(x+bx*radius,y+by*radius);
+}
+function oceanBathymetry(world){
+  const depths=new Map(),shallow=[];
+  const ocean=t=>t&&!t[2]&&!t[11]&&t[3]!=='lake';
+  for(const tile of world.tiles){
+    if(!ocean(tile))continue;
+    const [col,row]=tile,key=tileKey(col,row);
+    const coastal=hexNeighbors(col,row).some(([x,y])=>world.tileMap[tileKey(x,y)]?.[2]);
+    depths.set(key,coastal?0:2);
+    if(coastal)shallow.push(tile);
+  }
+  for(const [col,row] of shallow)for(const [x,y] of hexNeighbors(col,row)){
+    const key=tileKey(x,y);
+    if(depths.get(key)===2)depths.set(key,1);
+  }
+  return depths;
+}
+const ATLAS_RESOLUTION=14;
+const DETAIL_RESOLUTION=48;
+function prepareAtlas(world){
+  const depths=oceanBathymetry(world),colors=new Map(),shore=new Path2D(),details=new Map(),rows=[];
+  const width=Math.sqrt(3)*(world.metadata.grid_width+.5)+2;
+  const height=1.5*(world.metadata.grid_height-1)+2;
+  const base=document.createElement('canvas');
+  base.width=Math.ceil(width*ATLAS_RESOLUTION);base.height=Math.ceil(height*ATLAS_RESOLUTION);
+  const painter=base.getContext('2d');
+  painter.setTransform(ATLAS_RESOLUTION,0,0,ATLAS_RESOLUTION,ATLAS_RESOLUTION,ATLAS_RESOLUTION);
+  for(const t of world.tiles){
+    const [col,row]=t,key=tileKey(col,row),x=cx(t),y=cy(t);
+    const color=t[2]?satelliteLandColor(t):BATHYMETRY[depths.get(key)]||waterColor();
+    colors.set(key,color);
+    const cell={tile:t,x,y,sprite:null};
+    (rows[row]??=[])[col]=cell;
+    hexPath(x,y,1.01,painter);
+    painter.fillStyle=color;painter.fill();
+    if(!t[2])continue;
+    const biome=t[3]==='alpine'||t[7]>=2300?'alpine':t[3];
+    const variant=((Math.imul(col,73856093)^Math.imul(row,19349663))>>>0)%4;
+    const detailKey=biome+':'+variant;
+    if(!details.has(detailKey)){
+      const sprite=document.createElement('canvas');
+      sprite.width=sprite.height=DETAIL_RESOLUTION;
+      const brush=sprite.getContext('2d');
+      brush.setTransform(DETAIL_RESOLUTION,0,0,DETAIL_RESOLUTION,DETAIL_RESOLUTION/2,DETAIL_RESOLUTION/2);
+      drawBiomeDetail(brush,biome,variant);
+      details.set(detailKey,sprite);
+    }
+    cell.sprite=details.get(detailKey);
+    const dirs=row&1?HEX_DIR_ODD:HEX_DIR_EVEN;
+    dirs.forEach(([dx,dy],side)=>{
+      const coastal=depths.get(tileKey(col+dx,row+dy))===0;
+      if(coastal)traceHexEdge(shore,x,y,side);
+    });
+  }
+  const lakeRim=new Path2D(),lakeBody=new Path2D();
+  const lakes=new Set((world.lake_cells||[]).map(cell=>tileKey(cell.tile.col,cell.tile.row)));
+  for(const cell of world.lake_cells||[]){
+    const {col,row}=cell.tile;if(!getTile(col,row))continue;
+    const x=cx([col,row]),y=cy([col,row]),dirs=row&1?HEX_DIR_ODD:HEX_DIR_EVEN;
+    traceAtlasHex(lakeBody,x,y,1.015);
+    dirs.forEach(([dx,dy],side)=>{if(!lakes.has(tileKey(col+dx,row+dy)))traceHexEdge(lakeRim,x,y,side,.9);});
+  }
+  return {base,depths,colors,shore,rows,lakeBody,lakeRim,staticOwners:Object.fromEntries(
+    world.tiles.filter(t=>t[4]).map(t=>[tileKey(t[0],t[1]),t[4]]))};
+}
+function traceAtlasHex(path,x,y,radius){
+  HEX_VERTICES.forEach(([dx,dy],i)=>{
+    if(i===0)path.moveTo(x+dx*radius,y+dy*radius);else path.lineTo(x+dx*radius,y+dy*radius);
+  });
+  path.closePath();
+}
 function satelliteColor(t){
+  return atlas?.colors.get(tileKey(t[0],t[1]))??(t[2]?satelliteLandColor(t):waterColor());
+}
+function satelliteLandColor(t){
   if(!t[2]){
     return waterColor();
   }
@@ -1826,38 +2232,45 @@ function satelliteColor(t){
   const noise=((Math.sin(t[0]*12.9898+t[1]*78.233)*43758.5453)%1)*7;
   return rgb(base.map(v=>Math.max(0,Math.min(255,v*(1+shade)+noise))));
 }
-function drawTerrainDetail(t,x,y){
-  const h=(t[0]*73856093^t[1]*19349663)>>>0;
-  const biome=t[3];
-  ctx.save();
-  if(biome==='forest'||biome==='rainforest'){
-    ctx.fillStyle=biome==='rainforest'?'rgba(15,55,38,.62)':'rgba(22,62,43,.55)';
-    for(let i=0;i<3;i++){
-      const a=((h>>(i*5))&31)/31*Math.PI*2;
-      const r=.16+((h>>(i*3))&7)/55;
-      const px=x+Math.cos(a)*r,py=y+Math.sin(a)*r;
-      ctx.beginPath();ctx.moveTo(px,py-.13);ctx.lineTo(px+.085,py+.08);ctx.lineTo(px-.085,py+.08);ctx.closePath();ctx.fill();
+function drawBiomeDetail(brush,biome,variant){
+  const polygon=(color,...points)=>{
+    brush.beginPath();
+    points.forEach(([x,y],i)=>i?brush.lineTo(x,y):brush.moveTo(x,y));
+    brush.closePath();brush.fillStyle=color;brush.fill();
+  };
+  const curve=(color,width,x,y,controlX,controlY,endX,endY)=>{
+    brush.beginPath();brush.moveTo(x,y);brush.quadraticCurveTo(controlX,controlY,endX,endY);
+    brush.strokeStyle=color;brush.lineWidth=width;brush.lineCap='round';brush.stroke();
+  };
+  brush.translate((variant-1.5)*.045,0);
+  if(biome==='alpine'){
+    polygon('#b0a69bbb',[-.39,.28],[-.06,-.43],[.10,.30]);
+    polygon('#44576edc',[-.06,-.43],[.39,.30],[.10,.30]);
+    polygon('#eaf4f2ee',[-.21,-.10],[-.06,-.43],[.12,-.13],[-.04,-.16],[.01,-.05],[-.09,-.13]);
+  }else if(biome==='forest'||biome==='rainforest'){
+    brush.beginPath();brush.ellipse(0,.23,.34,.1,0,0,Math.PI*2);brush.fillStyle='#0a251f65';brush.fill();
+    for(const [x,y,s] of [[.13,.02,.85],[-.18,.16,.75],[.05,.19,1]]){
+      for(const offset of [0,-.14]){
+        const top=y-.27*s+offset;
+        polygon('#163f31cd',[x,top],[x+.15*s,y+offset],[x-.15*s,y+offset]);
+        polygon(biome==='rainforest'?'#79bd7888':'#91b48782',[x,top],[x,y+offset],[x-.15*s,y+offset]);
+      }
     }
-  }else if(biome==='alpine'){
-    ctx.fillStyle='rgba(76,86,90,.32)';
-    ctx.beginPath();ctx.moveTo(x-.34,y+.22);ctx.lineTo(x,y-.38);ctx.lineTo(x+.34,y+.22);ctx.closePath();ctx.fill();
-    ctx.fillStyle='rgba(245,246,240,.62)';
-    ctx.beginPath();ctx.moveTo(x-.13,y-.08);ctx.lineTo(x,y-.36);ctx.lineTo(x+.13,y-.08);ctx.closePath();ctx.fill();
-  }else if(biome==='desert'||biome==='steppe'){
-    ctx.strokeStyle='rgba(118,90,55,.26)';ctx.lineWidth=.035;
-    for(let i=0;i<2;i++){
-      const yy=y-.14+i*.23;
-      ctx.beginPath();ctx.moveTo(x-.21,yy);ctx.quadraticCurveTo(x,yy-.08,x+.21,yy);ctx.stroke();
+  }else if(biome==='desert'){
+    for(const y of [-.14,.08,.25]){
+      curve('#6d472947',.12,-.35,y,.04,y-.32,.36,y-.02);
+      curve('#f7d694ab',.05,-.35,y-.035,.04,y-.35,.36,y-.05);
     }
-  }else if(biome==='savanna'||biome==='grassland'||biome==='tundra'){
-    ctx.fillStyle='rgba(42,76,44,.22)';
-    for(let i=0;i<2;i++){
-      const px=x-.14+((h>>(i*4))&15)/55;
-      const py=y+.08+((h>>(i*3))&15)/70;
-      ctx.beginPath();ctx.arc(px,py,.024,0,Math.PI*2);ctx.fill();
+  }else if(biome==='wetland'){
+    curve('#c0ecdf9e',.045,-.36,.25,0,.18,.37,.24);
+    curve('#9cd9d368',.04,-.13,.34,.09,.29,.28,.32);
+    for(const x of [-.23,-.03,.17])curve('#263e32c7',.045,x,.22,x-.02,-.12,x+.07,-.22+Math.abs(x)*.55);
+  }else{
+    for(const [x,y] of [[-.24,.17],[-.04,-.11],[.12,.20]]){
+      curve('#44553b75',.046,x,y,x+.12,y-.14,x+.23,y-.035);
+      curve('#e3d2a069',.029,x,y-.027,x+.12,y-.17,x+.23,y-.062);
     }
   }
-  ctx.restore();
 }
 function rainColor(t){return rgb(mix([206,190,147],[31,93,127],Math.min(1,t[8]/1500)));}
 function dominantResource(t){
@@ -1976,14 +2389,6 @@ function sampleRiver(points,steps=4){
   samples.push({x:points[count-1].x,y:points[count-1].y,t:1});
   return samples;
 }
-function strokeRibbon(samples,scale,widthAt,style,alpha){
-  ctx.globalAlpha=alpha;ctx.strokeStyle=style;ctx.lineCap='round';ctx.lineJoin='round';
-  for(let i=0;i<samples.length-1;i++){
-    const a=samples[i],b=samples[i+1];
-    ctx.lineWidth=Math.max(.02,widthAt((a.t+b.t)/2)/scale);
-    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
-  }
-}
 const DEFAULT_RIVER_STOPS=[[.3,'#b9e6ed'],[1.2,'#83cfdd'],[2.5,'#54a8c0'],[4.5,'#337f9d'],[7,'#205c79'],[10,'#153e57']];
 function hexToRgb(hex){
   const value=hex.replace('#','');
@@ -2030,61 +2435,46 @@ function blendRgbColor(color,target,amount){
   return `rgb(${Math.round(parts[0]+(target[0]-parts[0])*t)},${Math.round(parts[1]+(target[1]-parts[1])*t)},${Math.round(parts[2]+(target[2]-parts[2])*t)})`;
 }
 function drawLakeCells(scale){
-  const cells=WORLD?.lake_cells;
-  if(!Array.isArray(cells)||!cells.length)return false;
-  for(const cell of cells){
-    const tile=getTile(cell.tile.col,cell.tile.row);
-    if(!tile)continue;
-    const x=cx([cell.tile.col,cell.tile.row]),y=cy([cell.tile.col,cell.tile.row]);
-    hexPath(x,y,.985);
-    ctx.fillStyle=waterColor();
-    ctx.fill();
-  }
-  return true;
+  if(!atlas||!WORLD.lake_cells?.length)return;
+  ctx.save();
+  ctx.fillStyle='#185365';ctx.fill(atlas.lakeBody);
+  ctx.strokeStyle='rgba(176, 232, 242, 0.30)';ctx.lineWidth=Math.min(.12,1/scale);
+  ctx.lineJoin='round';ctx.stroke(atlas.lakeRim);
+  ctx.restore();
 }
-function drawRiverCells(scale){
-  const cells=WORLD?.river_cells;
-  if(!Array.isArray(cells)||!cells.length)return false;
-  const visible=cells.map(cell=>{
-    const tile=getTile(cell.tile.col,cell.tile.row);
-    return tile&&tile[2]?{cell,tile}:null;
-  }).filter(Boolean);
-  for(const item of visible){
-    hexPath(cx([item.cell.tile.col,item.cell.tile.row]),cy([item.cell.tile.col,item.cell.tile.row]),.97);
-    ctx.fillStyle=waterColor();ctx.fill();
-    ctx.strokeStyle='rgba(4,17,24,.72)';
-    ctx.lineWidth=Math.max(.03,1.5/scale);ctx.stroke();
+function drawRiverCells(path,covered){
+  // Keep isolated legacy river cells visible without filling the whole hex.
+  for(const cell of WORLD.river_cells||[]){
+    const {col,row}=cell.tile,tile=getTile(col,row);
+    if(!tile?.[2]||covered.has(tileKey(col,row)))continue;
+    const x=cx(tile),y=cy(tile),end=tile[6];
+    path.moveTo(x-.33,y-.25);
+    path.quadraticCurveTo(x+.12,y,end?cx(end):x+.31,end?cy(end):y+.27);
   }
-  for(const item of visible){
-    hexPath(cx([item.cell.tile.col,item.cell.tile.row]),cy([item.cell.tile.col,item.cell.tile.row]),.985);
-    ctx.fillStyle=waterColor();ctx.fill();
+}
+let riverPaintCache={world:null,paths:[]};
+function riverPaintPaths(){
+  if(riverPaintCache.world===WORLD)return riverPaintCache.paths;
+  const paths=[new Path2D(),new Path2D(),new Path2D()],covered=new Set();
+  for(const chain of buildRiverChains()){
+    for(const point of chain)covered.add(point.key);
+    const path=paths[chain.length>=19?2:chain.length>=7?1:0];
+    sampleRiver(chain,4).forEach(({x,y},i)=>i?path.lineTo(x,y):path.moveTo(x,y));
   }
-  return true;
+  drawRiverCells(paths[0],covered);
+  riverPaintCache={world:WORLD,paths};
+  return paths;
 }
 function drawRiverNetwork(scale,strong=false){
-  if(drawRiverCells(scale))return;
-  const chains=buildRiverChains();if(!chains.length)return;
-  const boost=strong?1.16:1;
-  const prepared=chains.map(chain=>{
-    const samples=sampleRiver(chain,4);
-    const importance=Math.min(1,chain.length/30);
-    const waterAt=t=>(1.4+(2.05+importance*1.4-1.4)*t)*boost;
-    const bankAt=t=>waterAt(t)+1.55*boost;
-    const first=samples[0],last=samples[samples.length-1];
-    const water=ctx.createLinearGradient(first.x,first.y,last.x,last.y);
-    water.addColorStop(0,'#73c7dc');water.addColorStop(.55,'#4f9fba');water.addColorStop(1,'#347f9b');
-    return {samples,waterAt,bankAt,water};
-  });
-  ctx.save();
-  for(const item of prepared)strokeRibbon(item.samples,scale,item.bankAt,'#123844',.92);
-  for(const item of prepared)strokeRibbon(item.samples,scale,item.waterAt,item.water,1);
-  for(const item of prepared)strokeRibbon(item.samples,scale,t=>Math.max(.45,item.waterAt(t)*.3),'#c9edf3',.34);
-  for(const item of prepared){
-    const spring=item.samples[0];
-    ctx.beginPath();ctx.arc(spring.x,spring.y,Math.max(.09,item.bankAt(0)*.55/scale),0,Math.PI*2);
-    ctx.fillStyle='#123844';ctx.globalAlpha=.95;ctx.fill();
-    ctx.beginPath();ctx.arc(spring.x,spring.y,Math.max(.05,item.waterAt(0)*.45/scale),0,Math.PI*2);
-    ctx.fillStyle='#73c7dc';ctx.globalAlpha=1;ctx.fill();
+  const paths=riverPaintPaths(),boost=strong?1.16:1;
+  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+  const passes=[['rgba(4, 18, 26, 0.36)',1.5,1],['#3d95b5',0,1],['rgba(206, 242, 250, 0.38)',0,.27]];
+  for(const [color,padding,weight] of passes){
+    ctx.strokeStyle=color;
+    paths.forEach((path,i)=>{
+      ctx.lineWidth=(1.5+i*.65+padding)*weight*boost/scale;
+      ctx.stroke(path);
+    });
   }
   ctx.restore();
 }
@@ -2226,13 +2616,81 @@ document.addEventListener('click',async e=>{
   const planner=e.target.closest('[data-open-city-planner]');if(planner){await openDeck('city',true);openCityDetail(planner.dataset.openCityPlanner);}
 });
 
+const compactPopulation=new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1});
+function drawCityBanner(city,cid,scale,occupied){
+  const capital=city.city_id===cid+'-C1',ledger=city.siege;
+  if(!capital&&!ledger&&scale<7)return;
+  const x=cx(city.center),y=cy(city.center)+Math.max(.66,8/scale),px=1/scale;
+  const population=compactPopulation.format(city.population||0).toLowerCase();
+  const crown=capital?12:0;
+  const flag=capital?flagCanvas(countryFlag(cid)):null,flagSpace=flag?19:0;
+  ctx.save();ctx.textBaseline='middle';ctx.textAlign='left';ctx.font=`600 ${11*px}px system-ui`;
+  const name=city.name||city.city_id;
+  const nameWidth=Math.min(ctx.measureText(name).width*scale,100);
+  ctx.font=`600 ${9*px}px system-ui`;
+  const popWidth=ctx.measureText(population).width*scale+9;
+  const pct=ledger?Math.round(Math.max(0,Math.min(1,(Number(ledger.progress)||0)/(Number(ledger.threshold)||1)))*100):0;
+  const badge=ledger?`围城 ${pct}%`:'';
+  const badgeWidth=badge?ctx.measureText(badge).width*scale+10:0;
+  const width=8+flagSpace+crown+nameWidth+5+popWidth+(badge?badgeWidth+4:0)+4,height=19;
+  const left=x-width*px/2,sx=baseOffX+panX+left*scale,sy=baseOffY+panY+y*scale;
+  const box={left:sx,right:sx+width,top:sy,bottom:sy+height};
+  if(box.right<0||box.left>mapPanel.clientWidth||box.bottom<0||box.top>mapPanel.clientHeight||
+    (!ledger&&occupied.some(b=>box.left<b.right+3&&box.right>b.left-3&&box.top<b.bottom+2&&box.bottom>b.top-2))){
+    ctx.restore();return;
+  }
+  occupied.push(box);
+  ctx.beginPath();ctx.roundRect(left,y,width*px,height*px,4*px);
+  ctx.fillStyle='#0a1a23ed';ctx.fill();ctx.strokeStyle='#5b7374b8';ctx.lineWidth=px;ctx.stroke();
+  ctx.fillStyle=countryColor(cid);ctx.fillRect(left+2*px,y+3*px,3*px,13*px);
+  if(flag)ctx.drawImage(flag,left+8*px,y+4.5*px,15*px,10*px);
+  if(capital){ctx.fillStyle='#f6d281';ctx.fillText('★',left+(8+flagSpace)*px,y+height*px/2);}
+  ctx.font=`600 ${11*px}px system-ui`;
+  ctx.fillStyle='#f4efdf';ctx.fillText(name,left+(8+flagSpace+crown)*px,y+height*px/2,nameWidth*px);
+  const popX=left+(8+flagSpace+crown+nameWidth+5)*px;
+  ctx.beginPath();ctx.roundRect(popX,y+3*px,popWidth*px,13*px,3*px);
+  ctx.fillStyle='#29444d';ctx.fill();
+  ctx.font=`600 ${9*px}px system-ui`;ctx.fillStyle='#d0e4df';
+  ctx.fillText(population,popX+4*px,y+height*px/2);
+  if(badge){
+    const badgeX=popX+(popWidth+4)*px;
+    ctx.beginPath();ctx.roundRect(badgeX,y+3*px,badgeWidth*px,13*px,3*px);
+    ctx.fillStyle='#7c3239';ctx.fill();ctx.fillStyle='#ffe0a2';
+    ctx.fillText(badge,badgeX+5*px,y+height*px/2);
+  }
+  ctx.restore();
+}
+function drawArmyToken(army,cid,scale){
+  const x=cx(army.tile),y=cy(army.tile),radius=Math.max(.39,6/scale);
+  const unitId=army.units?.CANNON>0?'CANNON':army.units?.MUSKETEER>0?'MUSKETEER':null;
+  const image=unitId?ICONS[UNIT_ICON[unitId]]:null;
+  ctx.save();
+  ctx.beginPath();ctx.arc(x,y,radius+1.4/scale,0,Math.PI*2);
+  ctx.fillStyle='#0b1b24';ctx.fill();
+  ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);
+  ctx.fillStyle=countryColor(cid);ctx.fill();
+  ctx.strokeStyle=army.army_id===selectedArmy?'#fff0a7':'#d3a975';ctx.lineWidth=1.5/scale;ctx.stroke();
+  if(image?.complete&&image.naturalWidth){
+    ctx.drawImage(image,x-radius*.76,y-radius*.76,radius*1.52,radius*1.52);
+  }else{
+    ctx.fillStyle='#091a24';ctx.font=`750 ${radius*1.12}px system-ui`;
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(army.strength),x,y,radius*1.68);
+  }
+  if(army.march){
+    ctx.textAlign='center';ctx.textBaseline='bottom';ctx.font=`600 ${Math.max(.32,10/scale)}px system-ui`;
+    const label=`${army.march.days_left} 个月`;
+    ctx.strokeStyle='#091a24';ctx.lineWidth=2/scale;ctx.strokeText(label,x,y-radius-2/scale);
+    ctx.fillStyle='#f5ede0';ctx.fillText(label,x,y-radius-2/scale);
+  }
+  ctx.restore();
+}
 function render(force=false){
   const positions=STATE?(STATE.roads||[]).map(x=>x.join(',')).join('|')+STATE.buildings.map(x=>x[0]+','+x[1]+x[2]).join('|')+STATE.projects.map(x=>x[0]+','+x[1]+x[2]+x[5]).join('|'):'';
-  const key=[STATE?.day,selectedTile?.join(','),mapMode,positions,territoryStateKey(),zoom.toFixed(2),panX.toFixed(0),panY.toFixed(0),STATE?threatSignature():''].join('~');
+  const key=[STATE?.day,selectedCountry,selectedTile?.join(','),mapMode,positions,territoryStateKey(),zoom.toFixed(2),panX.toFixed(0),panY.toFixed(0),STATE?threatSignature():''].join('~');
   if(!force&&key===renderKey)return;renderKey=key;
   const w=mapPanel.clientWidth,h=mapPanel.clientHeight;ctx.clearRect(0,0,w,h);
   if(!WORLD)return;
-  const scale=fitScale*zoom,owners=dynamicOwnerMap();
+  const scale=fitScale*zoom,owners=currentTerritory().owners;
   ctx.save();ctx.translate(baseOffX+panX,baseOffY+panY);ctx.scale(scale,scale);
   ctx.lineWidth=Math.max(.05,.2/scale);
   const useTerrain=mapMode==='satellite'&&terrainReady&&terrainImage;
@@ -2245,30 +2703,25 @@ function render(force=false){
   const hexFill=WORLD.metadata?.terrain_mode==='hex_fill';
   const vx0=(-(baseOffX+panX))/scale,vx1=(w-(baseOffX+panX))/scale;
   const vy0=(-(baseOffY+panY))/scale,vy1=(h-(baseOffY+panY))/scale;
-  for(const t of WORLD.tiles){
-    const owner=STATE?owners[t[0]+','+t[1]]:t[4];
-    const x=cx(t),y=cy(t);
-    if(x<vx0-1.2||x>vx1+1.2||y<vy0-1.2||y>vy1+1.2)continue;
-    hexPath(x,y);
-    if(mapMode==='satellite'){
-      if(!useTerrain){ctx.fillStyle=satelliteColor(t);ctx.fill();}
-      if(hexFill&&!useTerrain&&scale>=14&&t[2]){
-        const grad=ctx.createLinearGradient(x-.72,y-.72,x+.72,y+.72);
-        grad.addColorStop(0,'rgba(255,255,255,.055)');
-        grad.addColorStop(.5,'rgba(255,255,255,0)');
-        grad.addColorStop(1,'rgba(0,0,0,.075)');
-        ctx.fillStyle=grad;ctx.fill();
-        drawTerrainDetail(t,x,y);
+  const firstRow=Math.max(0,Math.ceil((vy0-1.2)/1.5)),lastRow=Math.min(atlas.rows.length-1,Math.floor((vy1+1.2)/1.5));
+  if(mapMode==='satellite'&&atlas){
+    if(!useTerrain){
+      ctx.imageSmoothingEnabled=true;
+      ctx.drawImage(atlas.base,-1,-1,atlas.base.width/ATLAS_RESOLUTION,atlas.base.height/ATLAS_RESOLUTION);
+      if(hexFill&&scale>=14){
+        for(let row=firstRow;row<=lastRow;row++)for(const cell of atlas.rows[row]||[]){
+          if(cell?.sprite&&cell.x>=vx0-1&&cell.x<=vx1+1)ctx.drawImage(cell.sprite,cell.x-.5,cell.y-.5,1,1);
+        }
       }
-      const dirs=t[1]&1?HEX_DIR_ODD:HEX_DIR_EVEN;
-      const coastal=hexFill&&t[2]&&dirs.some(([dx,dy])=>{
-        const neighbor=getTile(t[0]+dx,t[1]+dy);
-        return neighbor&&!neighbor[2];
-      });
-      ctx.strokeStyle=useTerrain?'rgba(6,20,26,.12)':(coastal?'rgba(8,30,39,.58)':'rgba(6,20,26,.09)');
-      ctx.lineWidth=coastal?Math.max(.05,.24/scale):Math.max(.03,.11/scale);
-      ctx.stroke();
-    }else if(mapMode==='political'){
+    }
+    ctx.strokeStyle='rgba(198, 238, 245, 0.28)';ctx.lineWidth=Math.min(.13,1.2/scale);ctx.stroke(atlas.shore);
+  }
+  if(mapMode!=='satellite')for(let row=firstRow;row<=lastRow;row++)for(const cell of atlas.rows[row]||[]){
+    if(!cell||cell.x<vx0-1.2||cell.x>vx1+1.2)continue;
+    const {tile:t,x,y}=cell;
+    const owner=STATE?owners[t[0]+','+t[1]]:t[4];
+    hexPath(x,y);
+    if(mapMode==='political'){
       ctx.fillStyle=BIOME_COLORS[t[3]]||'#71857b';ctx.fill();
       if(owner){ctx.fillStyle=countryColor(owner);ctx.globalAlpha=.33;ctx.fill();ctx.globalAlpha=1;
         ctx.strokeStyle=countryColor(owner)+'aa';ctx.stroke();}
@@ -2296,7 +2749,7 @@ function render(force=false){
   if(['satellite','political','terrain','routes'].includes(mapMode)){
     drawRiverNetwork(scale,mapMode==='routes');
   }
-  if(mapMode==='satellite')drawSatelliteTerritories(scale,STATE?owners:Object.fromEntries(WORLD.tiles.filter(t=>t[4]).map(t=>[t[0]+','+t[1],t[4]])),{left:vx0,right:vx1,top:vy0,bottom:vy1});
+  if(mapMode==='satellite')drawSatelliteTerritories(scale,owners);
   if(mapMode!=='resources')drawRoadNetwork(scale,mapMode==='routes'||mapMode==='satellite');
   if(mapMode==='logistics')drawLogisticsNetwork(scale);
   drawOrderPreview(scale);
@@ -2328,9 +2781,11 @@ function render(force=false){
       }
     }
   }
+  const cityBanners=[],armyTokens=[];
   if(STATE){
     for(const [cid,c] of Object.entries(STATE.countries)){
       for(const city of c.cities||[]){
+        cityBanners.push({city,cid});
         if(city.city_id===`${cid}-C1`)continue;
         const x=cx(city.center),y=cy(city.center),cityImage=ICONS.city_center;
         if(cityImage&&cityImage.complete&&cityImage.naturalWidth){
@@ -2342,17 +2797,7 @@ function render(force=false){
       }
       for(const army of c.armies||[]){
         if(!army.tile||army.strength<=0)continue;
-        const x=cx(army.tile),y=cy(army.tile),armyImage=ICONS.military_camp;
-        if(armyImage&&armyImage.complete&&armyImage.naturalWidth){
-          ctx.drawImage(armyImage,x-.44,y-.44,.88,.88);
-        }
-        ctx.beginPath();ctx.arc(x,y,.38,0,Math.PI*2);
-        ctx.fillStyle='#0b1d24';ctx.fill();ctx.strokeStyle=army.army_id===selectedArmy?'#ffe2a0':countryColor(cid);
-        ctx.lineWidth=Math.max(.07,.2/scale);ctx.stroke();
-        if(army.army_id===selectedArmy){ctx.beginPath();ctx.arc(x,y,.53,0,Math.PI*2);ctx.stroke();}
-        ctx.fillStyle='#f2ead8';ctx.font=`600 ${.42}px system-ui`;
-        ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(army.strength),x,y+.02);
-        if(army.march){ctx.font=`600 ${Math.max(.32,10/scale)}px system-ui`;ctx.fillText(`${army.march.days_left} 个月`,x,y-.55);}
+        armyTokens.push({army,cid});
       }
       for(const army of c.armies||[])drawMarchRoute(army,cid,scale);
     }
@@ -2389,7 +2834,12 @@ function render(force=false){
   if(STATE)drawThreatMarkers(scale);
   if(typeof drawSituationOverlay==='function')drawSituationOverlay(scale);
   drawStockWarnings(scale);
-  if(mapMode==='satellite')drawSatelliteControlLabels(scale,STATE?owners:Object.fromEntries(WORLD.tiles.filter(t=>t[4]).map(t=>[t[0]+','+t[1],t[4]])));
+  for(const {army,cid} of armyTokens)drawArmyToken(army,cid,scale);
+  const occupied=[];
+  cityBanners.sort((a,b)=>Number(!!b.city.siege)-Number(!!a.city.siege)||
+    Number(b.city.city_id===b.cid+'-C1')-Number(a.city.city_id===a.cid+'-C1'));
+  for(const {city,cid} of cityBanners)drawCityBanner(city,cid,scale,occupied);
+  if(mapMode==='satellite')drawSatelliteControlLabels(scale,owners,occupied);
   if(selectedTile){
     const x=cx(selectedTile),y=cy(selectedTile);hexPath(x,y,1.02);
     ctx.strokeStyle='#fff2bc';ctx.lineWidth=Math.max(.11,.28/scale);ctx.stroke();
@@ -2397,17 +2847,25 @@ function render(force=false){
   ctx.restore();
   positionDiaryBubbles();
 }
+let mapCameraFrame=null;
+function scheduleMapCameraRender(){
+  if(mapCameraFrame!==null)return;
+  mapCameraFrame=requestAnimationFrame(()=>{
+    mapCameraFrame=null;
+    render(true);
+  });
+}
 function updateMapLegend(){
   const hasEndorheic=!!WORLD?.river_cells?.some(cell=>cell.kind==='endorheic');
   const hasLakes=!!WORLD?.lake_cells?.length;
   const hasWater=!!(WORLD?.river_cells?.length||hasLakes);
-  const water=waterColor(), road=roadColor();
+  const water='#3d95b5',lake='#185365',road=roadPaint[0].body;
   const items={
     logistics:[['可运输','#85c9a4'],['运输中断','#e18a7c'],['城市缺粮','#eead63']],
-    satellite:[['森林','#487754'],['草原','#7c9e69'],['干旱','#a49169'],['高山','#b0b4a8'],['海洋','#0d3346'],...(hasWater?[['河流 / 湖泊',water]]:[]),...(hasEndorheic?[['内流河 / 内流湖',water]]:[]),['道路',road],...(WORLD?livePolities().map(p=>[p.name+'控制区'+(STATE?' · '+(STATE.countries[p.id]?.tiles?.length||0)+'格':''),p.color]):[])],
+    satellite:[['森林','#487754'],['草原','#7c9e69'],['干旱','#a49169'],['高山','#b0b4a8'],['海洋',BATHYMETRY[1]],...(hasWater?[['河流 / 湖泊',water]]:[]),...(hasEndorheic?[['内流河 / 内流湖',water]]:[]),['道路',road],...(WORLD?livePolities().map(p=>[p.name+'控制区'+(STATE?' · '+(STATE.countries[p.id]?.tiles?.length||0)+'格':''),p.color]):[])],
     political:WORLD?livePolities().map(p=>[p.name,p.color]):[],
-    terrain:[['低地','#b8cda8'],['丘陵','#beb984'],['高地','#997461'],['山脊','#e8e8dc'],['海洋','#17465c'],...(hasWater?[['湖泊',water]]:[])],
-    rain:[['少雨','#cebe93'],['中等','#6e9e91'],['多雨','#1f5d7f'],...(hasWater?[['湖泊',water]]:[])],
+    terrain:[['低地','#b8cda8'],['丘陵','#beb984'],['高地','#997461'],['山脊','#e8e8dc'],['海洋',BATHYMETRY[1]],...(hasLakes?[['湖泊',lake]]:[])],
+    rain:[['少雨','#cebe93'],['中等','#6e9e91'],['多雨','#1f5d7f'],...(hasLakes?[['湖泊',lake]]:[])],
     resources:[['粮食','#d8c165'],['金属','#b9c5ce'],['木材','#56a276'],['石料','#b6a99d'],['牧草','#b6b77c']],
     routes:[['道路',road],['河流 / 湖泊',water],...(hasEndorheic?[['内流河 / 内流湖',water]]:[]),['贸易联系','#d4a856']]
   };
@@ -2433,6 +2891,7 @@ function applyEraTheme(era){
 function renderTop(){
   if(!STATE)return;
   const country=STATE.countries[selectedCountry],meta=countryMeta(selectedCountry);
+  renderRealmFlag(selectedCountry);
   document.documentElement.style.setProperty('--accent',countryColor(selectedCountry));
   applyEraTheme(country.era||STATE.era);
   $('eraLine').textContent=(country.era?.short||'时代')+' · '+(country.era?.name||'');
@@ -2565,7 +3024,7 @@ function renderCountries(){
     const tag=controlled?'<span class="tag player">玩家</span>':(llm?'<span class="tag llm">AI</span>':'<span class="tag">AI</span>');
     const threatened=(alerts[p.id]||[]).length;
     return `<button class="country ${p.id===selectedCountry?'selected':''}" data-country="${p.id}" style="--c:${countryColor(p.id)}">
-      <span><b>${esc(p.name)}</b><small>粮 ${fmtNum(c.food,0)} · 财 ${fmtNum(c.treasury,0)} · ${esc(PERSONALITY_LABELS[c.personality]||'中立')} · 设施 ${Object.keys(c.buildings).length}</small></span>
+      <span><b><span class="flag-inline">${renderFlagSVG(countryFlag(p.id))}${esc(p.name)}</span></b><small>粮 ${fmtNum(c.food,0)} · 财 ${fmtNum(c.treasury,0)} · ${esc(PERSONALITY_LABELS[c.personality]||'中立')} · 设施 ${Object.keys(c.buildings).length}</small></span>
       ${threatened?`<span class="tag threat" title="${threatened} 路敌军正开向该国领土">警 ${threatened}</span>`:''}${tag}
     </button>`;
   }).join('');
@@ -3023,6 +3482,7 @@ function renderRight(){
   $('panel-country').innerHTML=`
     <div class="heading"><div><h2>${esc(meta?.name||selectedCountry)}</h2><small>${esc(c.city_tier||'聚落')} · ${esc(c.specialization||'综合聚落')} · ${esc(PERSONALITY_LABELS[c.personality]||'中立')}性格 · ${esc(POLICY_LABELS[c.policy]||c.policy)} · ${esc(source)}</small></div>
     <span class="pill">${STATE.player_country===selectedCountry?'玩家治理':(agent.mode==='openai_compatible'?'LLM 控制':'AI 控制')}</span></div>
+    <div class="flag-inline">${renderFlagSVG(countryFlag(selectedCountry),36,24)}<button type="button" data-edit-country-flag="${esc(selectedCountry)}">自定义旗帜</button></div>
     <div class="stats">
       <div class="stat"><small>存粮</small><b>${fmtNum(c.food)}</b></div>
       <div class="stat"><small>财政</small><b>${fmtNum(c.treasury)}</b></div>
@@ -3263,7 +3723,7 @@ function renderRight(){
     <div class="rank-list">${ranking.map((entry,index)=>{
       const c=STATE.countries[entry.country_id];
       return `<div class="rank-row"><span class="rank-no">${index+1}</span>
-        <div class="rank-name"><b style="color:${countryColor(entry.country_id)}">${esc(countryMeta(entry.country_id)?.name||entry.country_id)}</b><small>${esc(entry.victory_label)}路线</small></div>
+        <div class="rank-name"><b class="flag-inline" style="color:${countryColor(entry.country_id)}">${renderFlagSVG(countryFlag(entry.country_id))}${esc(countryMeta(entry.country_id)?.name||entry.country_id)}</b><small>${esc(entry.victory_label)}路线</small></div>
         <div class="rank-path">繁荣 ${fmtNum(entry.breakdown.prosperity,0)} · 知识 ${fmtNum(entry.breakdown.knowledge,0)}<br>疆域 ${fmtNum(entry.breakdown.dominion,0)} · 安定 ${fmtNum(entry.breakdown.harmony,0)}</div>
         <span class="rank-score">${fmtNum(entry.total,1)}</span></div>`;
     }).join('')}</div>
@@ -3495,12 +3955,12 @@ canvas.addEventListener('pointerdown',e=>{if(e.button!==0)return;drag={x:e.clien
 canvas.addEventListener('pointermove',e=>{
   if(drag){
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>2)moved=true;
-    panX+=dx;panY+=dy;drag={x:e.clientX,y:e.clientY};render(true);return;
+    panX+=dx;panY+=dy;drag={x:e.clientX,y:e.clientY};scheduleMapCameraRender();return;
   }
   const near=nearestTile(e.clientX,e.clientY),card=$('hoverCard');
   if(!near){card.style.display='none';return;}
   const t=getTile(near[0],near[1]),b=buildingAt(near[0],near[1]);
-  const hoverOwner=dynamicOwnerMap()[near[0]+','+near[1]]||t[4];
+  const hoverOwner=currentTerritory().owners[tileKey(...near)]||t[4];
   card.innerHTML=`<b>${esc(BIOME_NAMES[t[3]]||t[3])} · ${near[0]},${near[1]}</b>${hoverOwner?esc(countryMeta(hoverOwner)?.name||hoverOwner):'无国家控制'}${b?`<br>${esc(BUILD_NAMES[b.building]||b.building)}${b.project?' · 施工 '+Math.round(b.progress*100)+'%':''}`:''}`;
   const rect=canvas.getBoundingClientRect();card.style.display='block';
   card.style.left=Math.min(rect.width-190,e.clientX-rect.left+12)+'px';
@@ -3518,7 +3978,7 @@ canvas.addEventListener('pointerleave',()=>{if(!drag)$('hoverCard').style.displa
 canvas.addEventListener('wheel',e=>{
   e.preventDefault();const rect=canvas.getBoundingClientRect(),mx=e.clientX-rect.left,my=e.clientY-rect.top,old=zoom;
   zoom=Math.max(.7,Math.min(8,zoom*Math.exp(-e.deltaY*.0013)));const k=zoom/old;
-  panX=mx-(mx-(baseOffX+panX))*k-baseOffX;panY=my-(my-(baseOffY+panY))*k-baseOffY;render(true);
+  panX=mx-(mx-(baseOffX+panX))*k-baseOffX;panY=my-(my-(baseOffY+panY))*k-baseOffY;scheduleMapCameraRender();
 },{passive:false});
 for(const b of document.querySelectorAll('#worldRight .tabs button'))b.onclick=()=>selectTab(b.dataset.tab);
 for(const b of document.querySelectorAll('.map-tools [data-layer]'))b.onclick=()=>{
@@ -3841,7 +4301,7 @@ function renderNationRanking(){
   $('nationRanking').innerHTML=`<div class="sect"><span>世界排名</span><span>${esc(STATE.leader||'')} 领先</span></div>
     <div class="rank-list">${ranking.map((entry,index)=>`<div class="rank-row">
       <span class="rank-no">${index+1}</span>
-      <div class="rank-name"><b style="color:${countryColor(entry.country_id)}">${esc(countryMeta(entry.country_id)?.name||entry.country_id)}</b><small>${esc(entry.victory_label)}路线</small></div>
+      <div class="rank-name"><b class="flag-inline" style="color:${countryColor(entry.country_id)}">${renderFlagSVG(countryFlag(entry.country_id))}${esc(countryMeta(entry.country_id)?.name||entry.country_id)}</b><small>${esc(entry.victory_label)}路线</small></div>
       <div class="rank-path">繁荣 ${fmtNum(entry.breakdown.prosperity,0)} · 知识 ${fmtNum(entry.breakdown.knowledge,0)}<br>疆域 ${fmtNum(entry.breakdown.dominion,0)} · 安定 ${fmtNum(entry.breakdown.harmony,0)}</div>
       <span class="rank-score">${fmtNum(entry.total,1)}</span></div>`).join('')}</div>
     <div class="hint">排名每月结算更新。四条胜利路线分别奖励人口仓容、科技书库、领土新城、稳定宜居。</div>`;
@@ -3982,6 +4442,189 @@ function updateStartEraPreview(){
 }
 $('newWorldModal').onclick=e=>{if(e.target===$('newWorldModal'))$('newWorldModal').hidden=true;};
 let setupArchetypes={},setupDefaults=[],setupCoreTiles=16,setupMapSizes=[];
+const setupFlags=new WeakMap();
+const flagGroupLabels={division:'分割条纹',geometric:'几何交叉',border:'边框锯齿',charge:'中央徽章'};
+const flagAccentPatterns=['border','sawtooth_top','sawtooth_bottom','border_indented','stripe_small_v','canton_tl'];
+let flagCatalog=null,flagEditor=null;
+const flagDialog=$('flagEditorModal');
+const setupCountryId=row=>String.fromCharCode(65+Number(row.dataset.slot));
+function flagDraftForRow(row){
+  const value=field=>row.querySelector(`[data-field="${field}"]`).value;
+  return {id:setupCountryId(row),name:value('name')||`国家 ${Number(row.dataset.slot)+1}`,
+    color:value('color'),archetype:value('archetype')};
+}
+function updateSetupFlag(row,flag,custom=true){
+  setupFlags.set(row,{flag,custom});
+  const preview=row.querySelector('[data-setup-flag-preview]');
+  preview.title=custom?'旗帜草稿':'默认旗帜示例 · 创建时随地图种子生成';
+  preview.innerHTML=renderFlagSVG(flag,27,18);
+}
+async function flagRequest(url,payload){
+  const response=await fetch(url,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:undefined);
+  const result=await response.json();
+  if(!response.ok||result.ok===false)throw new Error(result.error||'旗帜请求失败。');
+  return result;
+}
+async function openFlagEditor(id,row=null){
+  if(flagDialog.open)return;
+  const meta=row?flagDraftForRow(row):countryMeta(id);
+  if(!row&&!STATE?.countries?.[id])return;
+  try{
+    flagCatalog??=(await flagRequest('/api/flags/catalog')).flag_catalog;
+    if(flagDialog.open||(row&&!row.isConnected)||(!row&&!STATE?.countries?.[id]))return;
+    const flag=cleanRenderFlag((row?setupFlags.get(row)?.flag:countryFlag(id))||{base_color:meta?.color,layers:[]});
+    flagEditor={id,row,meta,original:flag,draft:structuredClone(flag),selected:flag.layers.length-1,group:'division',busy:false};
+    flagEditor.group=flagCatalog.patterns.find(item=>item.id===flag.layers.at(-1)?.pattern)?.group||'division';
+    $('flagEditorCountry').textContent=meta?.name||id;
+    $('flagError').textContent='';
+    renderFlagEditor();
+    flagDialog.showModal();
+  }catch(error){
+    if(row)$('setupStatus').textContent=error.message;
+    else showToast(error.message,true);
+  }
+}
+function flagPalette(kind,color){
+  return flagCatalog.palette.map(item=>`<button type="button" data-flag-kind="${kind}" data-flag-color="${item.color}" style="--flag-color:${item.color}"
+    aria-label="${esc(item.label)}" title="${esc(item.label)}" aria-pressed="${item.color===color}"></button>`).join('')+
+    `<label class="flag-color-label"><input type="color" data-flag-kind="${kind}" value="${safeFlagColor(color)}">自定义色</label>`;
+}
+function updateFlagPreviews(){
+  $('flagLargePreview').innerHTML=renderFlagSVG(flagEditor.draft,240,160);
+  $('flagShieldPreview').innerHTML=renderFlagSVG(flagEditor.draft,42,48,true);
+}
+function renderFlagEditor(){
+  const {draft,selected,group,busy}=flagEditor,layer=draft.layers[selected];
+  updateFlagPreviews();
+  $('flagBasePalette').innerHTML=flagPalette('base',draft.base_color);
+  $('flagLayerCount').textContent=`${draft.layers.length} / ${flagCatalog.max_layers}`;
+  $('flagAddLayer').disabled=busy||draft.layers.length>=flagCatalog.max_layers;
+  $('flagLayerStack').innerHTML=draft.layers.map((item,index)=>{
+    const name=flagCatalog.patterns.find(pattern=>pattern.id===item.pattern).label;
+    return `<div class="flag-stack-row ${index===selected?'selected':''}" data-flag-row="${index}">
+      <button type="button" class="flag-layer-select" data-flag-layer="${index}" aria-pressed="${index===selected}"><span class="flag-layer-swatch" style="--flag-color:${item.color}"></span>#${index+1} · ${esc(name)}</button>
+      <button type="button" class="flag-reorder" data-flag-move="-1" aria-label="上移第 ${index+1} 层" title="上移" ${index===0?'disabled':''}>↑</button>
+      <button type="button" class="flag-reorder" data-flag-move="1" aria-label="下移第 ${index+1} 层" title="下移" ${index===draft.layers.length-1?'disabled':''}>↓</button>
+      <button type="button" class="flag-reorder" data-flag-remove aria-label="删除第 ${index+1} 层" title="删除">×</button></div>`;
+  }).join('')||'<span class="flag-pattern-empty">当前只有底色</span>';
+  $('flagLayerEditor').hidden=!layer;
+  if(layer){
+    $('flagPatternGroups').innerHTML=Object.entries(flagGroupLabels).map(([key,label])=>
+      `<button type="button" role="tab" data-flag-group="${key}" aria-selected="${group===key}">${label}</button>`).join('');
+    $('flagPatternPicker').innerHTML=flagCatalog.patterns.filter(item=>item.group===group).map(item=>
+      `<button type="button" data-flag-pattern="${item.id}" aria-pressed="${layer.pattern===item.id}">
+        ${renderFlagSVG({base_color:'#234b78',layers:[{pattern:item.id,color:'#f2ede1'}]},44,29)}${esc(item.label)}</button>`).join('');
+    $('flagLayerPalette').innerHTML=flagPalette('layer',layer.color);
+  }
+  for(const control of flagDialog.querySelectorAll('[data-flag-action="random"],[data-flag-action="reset"],[data-flag-action="apply"]'))control.disabled=busy;
+  for(const section of flagDialog.querySelectorAll('.flag-fields section'))section.inert=busy;
+}
+function setFlagLayer(index){
+  flagEditor.selected=index;
+  const layer=flagEditor.draft.layers[index];
+  if(layer)flagEditor.group=flagCatalog.patterns.find(item=>item.id===layer.pattern).group;
+}
+function changeFlagColor(kind,color){
+  if(kind==='base')flagEditor.draft.base_color=color;
+  else if(flagEditor.draft.layers[flagEditor.selected])flagEditor.draft.layers[flagEditor.selected].color=color;
+}
+async function previewRandomFlag(id,meta,seed){
+  return (await flagRequest('/api/flags/preview',{country_id:id,color:meta?.color,archetype:meta?.archetype,seed})).flag;
+}
+async function applyFlagEdit(action){
+  const editor=flagEditor;
+  if(editor.busy)return;
+  if(action==='apply'&&editor.row){
+    updateSetupFlag(editor.row,editor.draft);flagDialog.close();return;
+  }
+  editor.busy=true;renderFlagEditor();$('flagError').textContent='';
+  try{
+    if(action==='random'){
+      const flag=await previewRandomFlag(editor.id,editor.row?flagDraftForRow(editor.row):editor.meta);
+      if(flagEditor!==editor)return;
+      editor.draft=flag;setFlagLayer(flag.layers.length-1);
+    }else{
+      await flagRequest('/api/country/flag',{country_id:editor.id,flag:editor.draft,randomize:false});
+      if(flagEditor!==editor)return;
+      flagDialog.close();
+      await poll(true);
+      if(!$('diploModal').hidden)renderDiplomacy();
+      showToast('旗帜已应用');
+    }
+  }catch(error){if(flagEditor===editor)$('flagError').textContent=error.message;}
+  finally{
+    if(flagEditor===editor){editor.busy=false;renderFlagEditor();}
+  }
+}
+flagDialog.addEventListener('close',()=>{flagEditor=null;});
+flagDialog.addEventListener('cancel',event=>{
+  if(flagEditor?.busy)event.preventDefault();
+});
+flagDialog.addEventListener('keydown',event=>{
+  if(event.key==='Escape')event.stopPropagation();
+  const tab=event.target.closest('[data-flag-group]');
+  if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+  event.preventDefault();
+  const tabs=[...$('flagPatternGroups').querySelectorAll('button')],index=tabs.indexOf(tab);
+  const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:
+    (index+(event.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;
+  tabs[next].click();
+});
+flagDialog.addEventListener('input',event=>{
+  const input=event.target,kind=input.dataset.flagKind;
+  if(!flagEditor||flagEditor.busy||!kind||input.type!=='color')return;
+  changeFlagColor(kind,input.value);
+  updateFlagPreviews();
+  for(const button of input.closest('.flag-palette').querySelectorAll('[data-flag-color]')){
+    button.setAttribute('aria-pressed',String(button.dataset.flagColor===input.value));
+  }
+  if(kind==='layer')flagDialog.querySelector(`[data-flag-row="${flagEditor.selected}"] .flag-layer-swatch`)
+    ?.style.setProperty('--flag-color',input.value);
+});
+flagDialog.addEventListener('click',event=>{
+  const button=event.target.closest('button');
+  if(!flagEditor||flagEditor.busy||!button)return;
+  const {flagAction,flagColor,flagKind,flagLayer,flagMove,flagGroup,flagPattern}=button.dataset;
+  const {draft}=flagEditor,index=Number(button.closest('[data-flag-row]')?.dataset.flagRow);
+  if(flagAction==='cancel'){flagDialog.close();return;}
+  if(flagAction==='random'||flagAction==='apply'){void applyFlagEdit(flagAction);return;}
+  if(flagAction==='reset'){
+    flagEditor.draft=structuredClone(flagEditor.original);setFlagLayer(flagEditor.draft.layers.length-1);
+  }else if(flagAction==='add'&&draft.layers.length<flagCatalog.max_layers){
+    const pattern=flagAccentPatterns.find(id=>!draft.layers.some(layer=>layer.pattern===id));
+    const firstCharge=draft.layers.findIndex(layer=>layer.pattern.startsWith('charge_'));
+    const position=firstCharge<0?draft.layers.length:firstCharge;
+    const base=draft.base_color;
+    const light=.2126*parseInt(base.slice(1,3),16)+.7152*parseInt(base.slice(3,5),16)+.0722*parseInt(base.slice(5,7),16);
+    const color=draft.layers[firstCharge]?.color||(light>143?'#3b4b59':'#c6ced4');
+    draft.layers.splice(position,0,{pattern,color});
+    setFlagLayer(position);
+  }else if(flagColor)changeFlagColor(flagKind,flagColor);
+  else if(flagLayer!==undefined)setFlagLayer(Number(flagLayer));
+  else if(flagMove){
+    const destination=index+Number(flagMove),moved=draft.layers.splice(index,1)[0],selected=flagEditor.selected;
+    draft.layers.splice(destination,0,moved);
+    if(selected===index)setFlagLayer(destination);
+    else if(selected===destination)setFlagLayer(index);
+  }else if(button.hasAttribute('data-flag-remove')){
+    draft.layers.splice(index,1);
+    const selected=flagEditor.selected;
+    setFlagLayer(selected===index?Math.min(index,draft.layers.length-1):selected-Number(index<selected));
+  }else if(flagGroup)flagEditor.group=flagGroup;
+  else if(flagPattern)draft.layers[flagEditor.selected].pattern=flagPattern;
+  else return;
+  renderFlagEditor();
+  // Keep keyboard focus on the replacement control after updating the stack or picker.
+  if(flagGroup)$('flagPatternGroups').querySelector(`[data-flag-group="${flagGroup}"]`)?.focus();
+  else if(flagPattern)$('flagPatternPicker').querySelector(`[data-flag-pattern="${flagPattern}"]`)?.focus();
+  else if(flagColor)$(flagKind==='base'?'flagBasePalette':'flagLayerPalette').querySelector(`[data-flag-color="${flagColor}"]`)?.focus();
+  else if(flagAction==='add'||Number.isInteger(index))$('flagLayerStack').querySelector(`[data-flag-layer="${flagEditor.selected}"]`)?.focus();
+});
+$('realmEmblem').onclick=()=>openFlagEditor(selectedCountry);
+document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-edit-country-flag]');
+  if(button)void openFlagEditor(button.dataset.editCountryFlag);
+});
 function updateMapSizeHint(){
   const size=setupMapSizes.find(item=>item.id===$('worldMapSize').value);
   if(size)$('worldMapSizeHint').textContent=`${size.width} × ${size.height} · ${fmtInt(size.width*size.height)} 格 · ${size.description}`;
@@ -3991,10 +4634,13 @@ const SETUP_PALETTE=['#e7b45f','#63b1c9','#d97f75','#b98bcb','#8fbf7f','#d6a36f'
 function setupCountryRow(c,index){
   return `<div class="ai-country" data-slot="${index}">
     <div class="ai-country-head"><b>国家 ${index+1}</b>
-      <span class="key-state" style="display:flex;gap:5px;align-items:center">${esc(setupArchetypes[c.archetype]||c.archetype)}<button data-remove-country>移除</button></span></div>
+      <span class="flag-setup-actions"><span data-setup-flag-preview></span>
+        <button type="button" data-setup-flag-edit>编辑旗帜</button>
+        <button type="button" data-setup-flag-random aria-label="随机生成旗帜" title="随机生成旗帜">🎲</button>
+        <button type="button" data-remove-country>移除</button></span></div>
     <div class="ai-fields">
       <label>国名<input data-field="name" value="${esc(c.name)}" maxlength="24"></label>
-      <label>颜色<input data-field="color" type="color" value="${esc(c.color)}"></label>
+      <label>领土颜色<input data-field="color" type="color" value="${esc(c.color)}"></label>
       <label>文明类型<select data-field="archetype">${Object.entries(setupArchetypes).map(([key,label])=>`<option value="${key}" ${key===c.archetype?'selected':''}>${esc(label)}</option>`).join('')}</select></label>
       <label>初始人口<input data-field="population" type="number" min="8000" max="60000" value="${c.population}"></label>
     </div>
@@ -4010,21 +4656,36 @@ function refreshSetupCountryLabels(){
 function captureSetupCountries(){
   return [...document.querySelectorAll('#setupCountries .ai-country')].map(row=>{
     const val=name=>row.querySelector(`[data-field="${name}"]`).value;
-    return {name:val('name').trim(),color:val('color'),archetype:val('archetype'),population:Number(val('population'))};
+    const preview=setupFlags.get(row);
+    return {name:val('name').trim(),color:val('color'),archetype:val('archetype'),population:Number(val('population')),
+      ...(preview?.custom?{flag:preview.flag}:{})};
   });
 }
 function renderSetupCountries(countries){
   $('setupCountries').innerHTML=countries.map((c,index)=>setupCountryRow(c,index)).join('');
-  for(const btn of document.querySelectorAll('[data-remove-country]'))btn.onclick=()=>{
-    const rows=document.querySelectorAll('#setupCountries .ai-country');
-    if(rows.length<=2)return;
-    btn.closest('.ai-country').remove();refreshSetupCountryLabels();
-  };
+  [...$('setupCountries').children].forEach((row,index)=>updateSetupFlag(row,countries[index].flag_preview,false));
   refreshSetupCountryLabels();
 }
+$('setupCountries').addEventListener('click',async event=>{
+  const button=event.target.closest('button'),row=button?.closest('.ai-country');
+  if(!row)return;
+  if(button.hasAttribute('data-remove-country')){
+    if($('setupCountries').children.length>2){row.remove();refreshSetupCountryLabels();}
+  }else if(button.hasAttribute('data-setup-flag-edit')){
+    void openFlagEditor(setupCountryId(row),row);
+  }else if(button.hasAttribute('data-setup-flag-random')){
+    button.disabled=true;
+    try{
+      const flag=await previewRandomFlag(setupCountryId(row),flagDraftForRow(row));
+      if(row.isConnected)updateSetupFlag(row,flag);
+    }catch(error){if(row.isConnected)$('setupStatus').textContent=error.message;}
+    finally{button.disabled=false;}
+  }
+});
 async function openNewWorld(){
   try{
     const r=await fetch('/api/setup');const data=monthlyView(await r.json());
+    flagCatalog=data.flag_catalog;
     setupArchetypes=data.archetypes||{};setupDefaults=data.countries||[];setupCoreTiles=data.core_tiles||16;
     setupMapSizes=data.map_sizes||[];
     if(setupMapSizes.length)$('worldMapSize').innerHTML=setupMapSizes.map(size=>`<option value="${esc(size.id)}" ${size.id===(data.default_map_size||'small')?'selected':''}>${esc(size.label)} · ${size.width} × ${size.height}${size.id===(data.default_map_size||'small')?'（默认）':''}</option>`).join('');
@@ -4037,6 +4698,18 @@ async function openNewWorld(){
     $('newWorldModal').hidden=false;
   }catch(err){showToast('无法读取新世界配置',true);}
 }
+async function updateSetupFlagPreview(row){
+  const prior=setupFlags.get(row);
+  if(prior?.custom)return;
+  const meta=flagDraftForRow(row);
+  try{
+    const flag=await previewRandomFlag(meta.id,meta,2000);
+    if(row.isConnected&&setupFlags.get(row)===prior&&JSON.stringify(meta)===JSON.stringify(flagDraftForRow(row)))updateSetupFlag(row,flag,false);
+  }catch(_error){/* The map generator still supplies a default if the preview is unavailable. */}
+}
+$('setupCountries').addEventListener('change',event=>{
+  if(['color','archetype'].includes(event.target.dataset.field))void updateSetupFlagPreview(event.target.closest('.ai-country'));
+});
 $('addCountryBtn').onclick=()=>{
   const rows=[...document.querySelectorAll('#setupCountries .ai-country')];
   if(rows.length>=12)return;
@@ -4047,11 +4720,9 @@ $('addCountryBtn').onclick=()=>{
   const extra={name:`国家${String.fromCharCode(65+defaults.length)}`,color,archetype:base.archetype,population:base.population};
   $('setupCountries').insertAdjacentHTML('beforeend',setupCountryRow(extra,defaults.length));
   const addedRow=$('setupCountries').lastElementChild;
-  addedRow.querySelector('[data-remove-country]').onclick=()=>{
-    const current=document.querySelectorAll('#setupCountries .ai-country');if(current.length<=2)return;
-    addedRow.remove();refreshSetupCountryLabels();
-  };
+  updateSetupFlag(addedRow,{base_color:color,layers:[]},false);
   refreshSetupCountryLabels();
+  void updateSetupFlagPreview(addedRow);
 };
 $('generateWorldBtn').onclick=async()=>{
   const button=$('generateWorldBtn');button.disabled=true;
@@ -4822,6 +5493,7 @@ function centralCountryId(){
 async function startSession(){
   const r=await fetch('/api/world');WORLD=monthlyView(await r.json());
   WORLD.tileMap={};for(const t of WORLD.tiles)WORLD.tileMap[t[0]+','+t[1]]=t;
+  atlas=prepareAtlas(WORLD);renderKey='';
   loadTerrainTexture(WORLD.metadata?.terrain_texture_url||null);
   roadPathCache={};roadNetworkCache={key:'',segments:[]};
   strategyCommand='inspect';selectedArmy=null;roadPlan=null;
@@ -4901,7 +5573,7 @@ async function returnToMenu(){
     if(!data.ok){showToast(data.error||'保存失败，未返回主菜单',true);return;}
   }
   pauseOpen=false;$('pauseMenu').hidden=true;
-  gameLoaded=false;WORLD=null;showOnlyScreen('menu');await refreshSaves();
+  gameLoaded=false;WORLD=null;atlas=null;showOnlyScreen('menu');await refreshSaves();
 }
 $('continueBtn').onclick=async()=>{
   if(!latestSaves.length)return;
@@ -5479,7 +6151,7 @@ function renderDiplomacy(){
     const memHtml=mems.length?`<div class="mem-tags">${mems.map(m=>`<span class="mem-tag ${NEG_MEMORY_TAGS.has(m.tag)?'neg':(POS_MEMORY_TAGS.has(m.tag)?'pos':'')}" title="${esc(m.summary||m.label)}（强度 ${m.strength}）">${esc(m.label)}</span>`).join('')}</div>`:'';
     return `<div class="diplo-row ${p.id===diplomacyFocus?'focus-target':''}" data-diplo-country="${p.id}" style="--dc:${countryColor(p.id)}">
       <span class="diplo-color"></span>
-      <div class="diplo-name"><b>${esc(p.name)}</b><small>${p.id} · ${esc(levelLabel)} · ${(dip.active_pacts||[]).some(a=>a.status==='ACTIVE'&&[a.sender,a.target].includes(p.id))?'协定生效':'无协定'}</small>${memHtml}</div>
+      <div class="diplo-name"><b class="flag-inline">${renderFlagSVG(countryFlag(p.id))}${esc(p.name)}</b><small>${p.id} · ${esc(levelLabel)} · ${(dip.active_pacts||[]).some(a=>a.status==='ACTIVE'&&[a.sender,a.target].includes(p.id))?'协定生效':'无协定'}</small>${memHtml}</div>
       <div><div class="relation-track"><span class="relation-marker" style="left:${pct}%"></span></div>
       <div class="relation-meta"><span>敌对 -100</span><span>${relation>0?'友好':relation<0?'紧张':'中立'} ${relation}</span><span>+100</span></div></div>
       ${actions}

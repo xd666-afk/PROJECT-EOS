@@ -24,7 +24,7 @@ function refreshSituationChrome(){
 function renderSituationCommands(){
   const item=focusedSituation();
   if(!STATE.player_country){
-    $('realmEmblem').textContent='E';$('realmName').textContent='世界观战';$('eraLine').textContent='上帝视角 · 互动编年';
+    renderRealmFlag(selectedCountry);$('realmName').textContent='世界观战';$('eraLine').textContent='上帝视角 · 互动编年';
     $('realmHome').title='世界事态与观战视角';
     $('powerBar').innerHTML=`<div class="hud-stat" data-sit-metric="active"><small>正在演进的事态</small><strong>${situationItems().filter(s=>s.status==='active').length}</strong></div><div class="hud-stat" data-sit-metric="ended"><small>已留下的编年</small><strong>${situationItems().filter(s=>s.status==='ended').length}</strong></div><div class="hud-stat" data-sit-metric="population"><small>世界人口</small><strong>${fmtInt(Object.values(STATE.countries).reduce((sum,c)=>sum+c.population,0))}</strong></div><div class="hud-stat" data-sit-metric="realms"><small>存续国家</small><strong>${Object.keys(STATE.countries).length}</strong></div>`;
   }
