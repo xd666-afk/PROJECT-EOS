@@ -198,6 +198,29 @@ def _messages_for_event(state, event: dict[str, Any]) -> list[dict[str, Any]]:
             "country_id": cid, "priority": 48, "title": "研究进展", "mood": "沉稳",
             "text": f"研究有了进展：{detail}。下一步要把它变成实际能力。",
         }]
+    if kind == "provincial_unrest_warning":
+        cid = event.get("country_id")
+        city_name = event.get("city_name") or event.get("city_id") or "边疆行省"
+        unrest = event.get("unrest", 65)
+        return [{
+            "country_id": cid, "priority": 88, "title": "行省动荡", "mood": "焦虑",
+            "text": f"{city_name}的不满度已升至 {unrest}%，再不派兵驻防或缓解超扩，恐生变乱。",
+        }]
+    if kind == "country_seceded":
+        parent_id = event.get("parent_id")
+        rebel_id = event.get("rebel_id")
+        parent_name = event.get("parent_name") or _country_name(state, parent_id)
+        rebel_name = event.get("rebel_name") or _country_name(state, rebel_id)
+        return [
+            {
+                "country_id": parent_id, "priority": 100, "title": "行省独立", "mood": "震怒",
+                "text": f"{rebel_name}已经揭竿而起并脱离版图，大军准备平叛。",
+            },
+            {
+                "country_id": rebel_id, "priority": 100, "title": "立国宣誓", "mood": "决绝",
+                "text": f"我们已脱离{parent_name}自立为{rebel_name}，誓死守卫新邦疆土。",
+            },
+        ]
     if kind == "era_advanced":
         cid = event.get("country_id")
         era_name = event.get("era_name") or event.get("era_short") or "新时代"

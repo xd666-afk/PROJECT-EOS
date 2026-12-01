@@ -61,6 +61,14 @@ class WeatherModel:
         self.capitals.pop(country_id, None)
         self.month_accumulators.pop(country_id, None)
 
+    def register_country(self, country_id: str, capital_coord: tuple[int, int]) -> None:
+        """Register a dynamically seceded country's capital for weather tracking."""
+        row, col = int(capital_coord[1]), int(capital_coord[0])
+        self.capitals[country_id] = (row, col)
+        self.month_accumulators.setdefault(
+            country_id, {"rain": 0.0, "temperature": 0.0, "days": 0}
+        )
+
     def sample(self, day_index: int) -> dict[str, np.ndarray]:
         self.anomaly, rain, temperature, snow = weather_day(
             self.rng,

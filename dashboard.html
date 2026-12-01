@@ -1463,7 +1463,22 @@ function renderRealmFlag(id){
   emblem.innerHTML=flag?renderFlagSVG(flag,30,20):esc(id||'E');
 }
 function getTile(col,row){return WORLD?.tileMap?.[tileKey(col,row)];}
-function countryMeta(id){return WORLD?.polities?.find(p=>p.id===id);}
+function countryMeta(id){
+  const base=WORLD?.polities?.find(p=>p.id===id);
+  const live=STATE?.countries?.[id];
+  if(base){
+    return live?{...base,name:live.name||base.name,color:live.color||base.color,flag:live.flag||base.flag}:base;
+  }
+  if(!live)return null;
+  const cap=live.capital||live.cities?.[0]?.center||[0,0];
+  return {
+    id,
+    name:live.name||id,
+    color:live.color||COUNTRY_COLORS[id]||'#e08a58',
+    capital:{col:cap[0],row:cap[1]},
+    flag:live.flag||null,
+  };
+}
 function unitName(id){return STATE?.unit_specs?.[id]?.label||id||'部队';}
 function unitLossText(units){const list=Object.entries(units||{});return list.length?list.map(([id,n])=>`${unitName(id)}×${n}`).join('、'):'无减员';}
 function unitRelationText(u){
@@ -2922,7 +2937,16 @@ function renderTop(){
   }else banner.hidden=true;
 }
 function livePolities(){
-  return (WORLD?.polities||[]).filter(p=>!STATE||STATE.countries[p.id]);
+  const list=(WORLD?.polities||[]).filter(p=>!STATE||STATE.countries[p.id]).map(p=>countryMeta(p.id)||p);
+  if(!STATE)return list;
+  const seen=new Set(list.map(p=>p.id));
+  for(const cid of Object.keys(STATE.countries)){
+    if(!seen.has(cid)){
+      const meta=countryMeta(cid);
+      if(meta)list.push(meta);
+    }
+  }
+  return list;
 }
 function focusTile(col,row){
   selectedTile=[col,row];
@@ -3507,6 +3531,7 @@ function renderRight(){
     <div class="split"><span>城市 / 军队 / 战争疲劳</span><b>${c.cities?.length||0} · ${c.army_strength} · ${fmtNum(c.war_exhaustion,1)}${c.at_war_with?.length?' · 交战中':''}</b></div>
     <div class="split"><span>可开拓边疆</span><b>${frontierTiles(selectedCountry).length} 格 · 前哨 ${(c.outposts||[]).length}/${c.empire_capacity?.max_outposts??STATE.expansion?.max_outposts??4}</b></div>
     ${c.empire_capacity?.overextension_cities?`<div class="hint" style="color:var(--bad)">帝国超扩：超出行政容量 ${c.empire_capacity.overextension_cities} 座城（维护 ×${fmtNum(c.empire_capacity.upkeep_multiplier,2)} · 每日稳定 -${fmtNum(c.empire_capacity.stability_drag_per_day,2)}）</div>`:''}
+    ${(c.max_provincial_unrest||0)>=35?`<div class="hint" style="color:${c.max_provincial_unrest>=65?'var(--bad)':'var(--warn)'}">${c.max_provincial_unrest>=65?'独立风险':'行省动荡'}：边疆最高不满度 ${fmtNum(c.max_provincial_unrest,0)}%（驻军或稳固帝国可平息）</div>`:''}
     <div class="hint">${STATE.player_country===selectedCountry?'点击己方领土相邻的无主地块，可建立前哨和新城；城市随人口每季度自然扩边。':'AI 国家会按帝国容量与战略自动开拓边疆，城市随人口自然扩边。'}</div>
     ${c.cities?.length?`<div class="split"><span>城市服务（均）</span><b>治安 ${fmtNum(c.cities.reduce((a,x)=>a+(x.security||0),0)/c.cities.length,0)} · 卫生 ${fmtNum(c.cities.reduce((a,x)=>a+(x.health||0),0)/c.cities.length,0)}</b></div>`:''}
     <div class="bar"><i style="width:${Math.min(100,c.population/1000/Math.max(c.housing,1)*100)}%;background:${c.population/1000>=c.housing-1?'var(--warn)':'var(--good)'}"></i></div>
@@ -3753,6 +3778,8 @@ function formatEvent(e){
   if(!e)return null;const d=e.day;
   switch(e.type){
     case 'outpost_founded':return[d,`<b>${esc(e.country_id)}</b> 在 (${e.tile.col},${e.tile.row}) 建立前哨 · 国界扩展`,'build'];
+    case 'provincial_unrest_warning':return[d,`<b>${esc(countryMeta(e.country_id)?.name||e.country_id)}</b> 行省动荡：${esc(e.city_name||e.city_id)} 不满度 ${e.unrest}%`,'war'];
+    case 'country_seceded':return[d,`<b>${esc(e.parent_name||e.parent_id)}</b> 分裂！<b>${esc(e.rebel_name||e.rebel_id)}</b> 独立建国并爆发独立战争`,'war'];
     case 'construction_started':return[d,`<b>${esc(e.country_id)}</b> 开始建设 ${esc(BUILD_NAMES[e.building]||e.building)} · (${e.tile.col},${e.tile.row})`,'build'];
     case 'construction_completed':return[d,`<b>${esc(e.country_id)}</b> 完成 ${esc(BUILD_NAMES[e.building]||e.building)} · 地图设施点已出现`,'build'];
     case 'agent_decision':return[d,`<b>${esc(e.country_id)}</b> AI 决议：${esc((e.reason||'').slice(0,100))}`,'action'];

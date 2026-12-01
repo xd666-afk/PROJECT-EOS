@@ -38,7 +38,7 @@ ANNEXATION = {"realm_annexed", "annexation"}
 FACT_EVENTS = CAMPAIGN | {
     "research_completed", "era_advanced", "era_transition", "city_founded",
     "food_shortage", "stability_month", "stability_crisis", "hazard_impact",
-    "situation_created", "situation_ended",
+    "situation_created", "situation_ended", "country_seceded",
 }
 Category = Literal["campaign", "crisis", "milestone", "era_transition", "situation"]
 Importance = Literal["minor", "major", "landmark"]
@@ -87,6 +87,7 @@ def fact_revision(fact: FactCard) -> str:
 
 def _names(state):
     names = {cid: polity.get("name", cid) for cid, polity in state.world.polities.items()}
+    names.update(getattr(state, "country_names", {}))
     names.update({cid: country.name for cid, country in state.countries.items()})
     return names
 
@@ -339,6 +340,22 @@ def extract_fact_cards(
                 importance = "major" if event.get("node") in TECH_ERAS or (event.get("level") or 0) >= 3 else "minor"
                 add("milestone", importance, day, day, [cid], {"technology": technology},
                     f"{name}完成「{technology}」的研究。", seq, sequence=seq)
+        elif kind == "country_seceded":
+            parent_id = event.get("parent_id")
+            rebel_id = event.get("rebel_id")
+            parent_name = names.get(parent_id) or event.get("parent_name") or parent_id
+            rebel_name = names.get(rebel_id) or event.get("rebel_name") or rebel_id
+            city_names = "、".join(event.get("city_names") or event.get("cities") or [])
+            pop = int(event.get("population") or 0)
+            actors = [a for a in (parent_id, rebel_id) if isinstance(a, str)]
+            add(
+                "crisis", "landmark", day, day, actors,
+                {"tiles_count": int(event.get("tiles_count") or 0), "population": pop},
+                f"{parent_name}边疆动荡失控，{city_names}等地举旗独立，新政权「{rebel_name}」（人口 {pop}）就此诞生并与母国开战。",
+                seq,
+                sequence=seq,
+                coord=event.get("capital"),
+            )
         elif kind == "city_founded":
             metrics = {k: event[k] for k in ("name", "population", "tiles") if k in event}
             detail = f"{name}建立「{event.get('name') or event.get('city_id') or '新城'}」。"

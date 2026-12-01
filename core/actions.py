@@ -26,7 +26,7 @@ PUBLIC_ACTIONS = {
     "SET_CITY_GOVERNANCE",
     "SET_CITY_BUDGET",
 }
-INTERNAL_ACTIONS = {"NO_OP", "CLAIM_BORDER"}
+INTERNAL_ACTIONS = {"NO_OP", "CLAIM_BORDER", "TRIGGER_SECESSION"}
 ALL_ACTIONS = PUBLIC_ACTIONS | INTERNAL_ACTIONS
 
 
@@ -114,6 +114,12 @@ def validate_action(actor: str, raw: Any, config: dict[str, Any]) -> dict[str, A
             "city_id": city_id,
             "tile": {"col": _integer(tile["col"], "col"), "row": _integer(tile["row"], "row")},
         }
+    if action_type == "TRIGGER_SECESSION":
+        _keys(raw, {"type", "city_id"})
+        city_id = raw.get("city_id")
+        if not isinstance(city_id, str) or not city_id:
+            raise ActionRejected("INVALID_PARAMETER", "city_id 必须是非空字符串")
+        return {"type": action_type, "city_id": city_id}
     if action_type in {"PRIORITIZE_PROJECT", "PAUSE_PROJECT", "RESUME_PROJECT", "CANCEL_PROJECT"}:
         _keys(raw, {"type", "project_id"})
         project_id = raw.get("project_id")

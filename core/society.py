@@ -240,6 +240,7 @@ def city_static_metrics(city, country, world, config: dict[str, Any]) -> dict[st
         "focus_label": config["city_focuses"][city.focus]["label"],
         "housing": city_housing(city, country, config),
         "tiles": len(city.tiles),
+        "unrest": round(float(getattr(city, "unrest", 0.0)), 1),
         "food_potential": round(food, 2),
         "food_output": round(city.food_output, 3),
         "food_need": round(city.food_need, 3),

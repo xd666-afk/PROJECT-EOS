@@ -535,6 +535,11 @@ class LiveSession:
 
     def agent_payload(self) -> dict:
         with self.lock:
+            for cid, c in self.simulation.state.countries.items():
+                self.agent_meta.setdefault(
+                    cid,
+                    {"mode": "mock", "provider": "mock", "model": "heuristic", "personality": c.personality},
+                )
             countries = {}
             for country_id, meta in self.agent_meta.items():
                 env_name = meta.get("api_key_env") or f"EOS_AGENT_{country_id}_API_KEY"

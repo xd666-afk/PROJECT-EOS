@@ -126,6 +126,9 @@ class RuleEngine:
     def _execute(self, actor: str, action: dict[str, Any]) -> dict[str, Any]:
         country = self.state.countries[actor]
         action_type = action["type"]
+        if action_type == "TRIGGER_SECESSION":
+            from core.secession import execute_secession
+            return execute_secession(self.state, actor, action["city_id"])
         if action_type == "NO_OP":
             return {"no_op": True}
         if action_type == "CLAIM_BORDER":
@@ -682,6 +685,14 @@ class RuleEngine:
         self.military.upkeep_daily()
         self.construction.advance_all()
         self.military.barracks_daily()
+        from core.secession import update_provincial_unrest
+        secession_candidates = update_provincial_unrest(self.state)
+        if self.enable_frontier_ai and (not monthly_batch or monthly_first):
+            for cand in secession_candidates:
+                self.apply_action(
+                    cand["parent_id"],
+                    {"type": "TRIGGER_SECESSION", "city_id": cand["city_id"]},
+                )
         from core.society import era_info
         for country in self.state.countries.values():
             before_era = era_info(
@@ -804,8 +815,10 @@ class RuleEngine:
                 # A realm taken at its capital still gets weather over its soil, but there is
                 # no treasury left to burn and no granary left to empty.
                 continue
-            capital = self.state.world.polities[country_id]["capital"]
-            tile = self.state.world.tile((capital["col"], capital["row"]))
+            capital_coord = self.state.capital_center(country_id)
+            if capital_coord is None:
+                continue
+            tile = self.state.world.tile(capital_coord)
             rain_ratio = summary["rain_anomaly_ratio"]
             specifications = (
                 ("flood", weather_config["flood_monthly_rate"], max(0.0, rain_ratio - 0.85)),

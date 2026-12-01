@@ -176,6 +176,7 @@ class CityState:
     security: float = 55.0
     health: float = 55.0
     siege: dict[str, Any] | None = None
+    unrest: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -207,6 +208,7 @@ class CityState:
             "security": self.security,
             "health": self.health,
             "siege": dict(self.siege) if self.siege else None,
+            **({"unrest": round(float(self.unrest), 4)} if float(self.unrest) > 0.0 else {}),
         }
 
     @classmethod
@@ -240,6 +242,7 @@ class CityState:
             security=float(data.get("security", 55.0)),
             health=float(data.get("health", 55.0)),
             siege=data.get("siege"),
+            unrest=float(data.get("unrest", 0.0)),
         )
 
 
@@ -869,6 +872,9 @@ class CountryState:
     memory: list[dict[str, Any]] = field(default_factory=list)
     strategic_intent: dict[str, Any] | None = None
     flag: dict[str, Any] | None = None
+    capital_coord: tuple[int, int] | None = None
+    color: str | None = None
+    parent_country_id: str | None = None
 
     @property
     def army_strength(self) -> int:
@@ -953,6 +959,9 @@ class CountryState:
             **({"memory": [dict(item) for item in self.memory]} if self.memory else {}),
             **({"strategic_intent": deepcopy(self.strategic_intent)} if self.strategic_intent else {}),
             **({"flag": deepcopy(self.flag)} if self.flag is not None else {}),
+            **({"capital_coord": list(self.capital_coord)} if self.capital_coord is not None else {}),
+            **({"color": self.color} if self.color is not None else {}),
+            **({"parent_country_id": self.parent_country_id} if self.parent_country_id is not None else {}),
         }
 
     @classmethod
@@ -998,6 +1007,9 @@ class CountryState:
             memory=[dict(item) for item in data.get("memory", [])],
             strategic_intent=deepcopy(data.get("strategic_intent")),
             flag=validate_flag(data["flag"]) if data.get("flag") is not None else None,
+            capital_coord=tuple(int(v) for v in data["capital_coord"]) if data.get("capital_coord") else None,
+            color=data.get("color"),
+            parent_country_id=data.get("parent_country_id"),
         )
         from core.technology import initialize
         initialize(restored, config)
@@ -1051,6 +1063,11 @@ class GameState:
         self.next_action_number = 1
         self.next_project_number = 1
         self.next_trade_number = 1
+        self.next_secession_number = 1
+        self.country_names: dict[str, str] = {
+            cid: str(polity.get("name", cid))
+            for cid, polity in world.polities.items()
+        }
         self._listeners: list[Callable[[dict[str, Any]], None]] = []
         self.weather = WeatherModel(world, seed)
 
@@ -1150,10 +1167,15 @@ class GameState:
         target.population = max(0, target.population + difference)
 
     def capital_center(self, country_id: str) -> tuple[int, int] | None:
-        """Capital position, including a historical water-center repair."""
+        """Capital position, including dynamic seceded realms and historical water-center repair."""
         polity = self.world.polities.get(country_id)
         if polity is None:
-            return None
+            country = self.countries.get(country_id)
+            if country is None:
+                return None
+            if country.capital_coord is not None:
+                return tuple(country.capital_coord)
+            return tuple(country.cities[0].center) if country.cities else None
         center=(int(polity["capital"]["col"]), int(polity["capital"]["row"]))
         from core.terrain import is_water
         if is_water(self.world.tiles.get(center)):
@@ -1219,6 +1241,7 @@ class GameState:
         self.receipts.pop(country_id, None)
         self.weather.forget(country_id)
         self.eliminated[country_id] = self.day_index
+        self.country_names.setdefault(country_id, country.name)
         return {
             "country_id": country_id, "name": country.name, "day": self.day_index,
             "heir": heir, "armies": len(country.armies),
@@ -1427,6 +1450,13 @@ class GameState:
             "start_year": self.start_astronomical_year,
             "countries": {
                 country_id: {
+                    "name": country.name,
+                    "color": country.color or self.world.polities.get(country_id, {}).get("color"),
+                    "capital": list(self.capital_center(country_id)) if self.capital_center(country_id) else None,
+                    "parent_country_id": country.parent_country_id,
+                    "max_provincial_unrest": round(
+                        max((float(getattr(city, "unrest", 0.0)) for city in country.cities), default=0.0), 1
+                    ),
                     "population": country.population,
                     "flag": deepcopy(country.flag) if country.flag is not None else generate_flag(self.seed, country_id),
                     "food": round(country.food, 4),
@@ -1599,6 +1629,8 @@ class GameState:
             "situations": self.situations,
             "next_situation_number": self.next_situation_number,
             "situation_cursor": self.situation_cursor,
+            **({"next_secession_number": self.next_secession_number} if self.next_secession_number > 1 else {}),
+            **({"country_names": self.country_names} if len(self.country_names) > len(self.world.polities) else {}),
         }
 
     def save(self, path: str | Path) -> Path:
@@ -1674,6 +1706,14 @@ class GameState:
         state.situations = deepcopy(data.get("situations", {}))
         state.next_situation_number = int(data.get("next_situation_number", 1))
         state.situation_cursor = int(data.get("situation_cursor", len(state.event_log)))
+        state.next_secession_number = int(data.get("next_secession_number", 1))
+        state.country_names = {
+            cid: str(polity.get("name", cid))
+            for cid, polity in world.polities.items()
+        }
+        state.country_names.update(data.get("country_names") or {})
+        for cid, c in state.countries.items():
+            state.country_names.setdefault(cid, c.name)
         counters = data["counters"]
         state.next_action_number = counters["action"]
         state.next_project_number = counters["project"]
@@ -1681,6 +1721,11 @@ class GameState:
         state.next_diplomacy_number = counters.get("diplomacy", 1)
         state._listeners = []
         state.weather = WeatherModel(world, state.seed, data["weather"])
+        for cid in state.countries:
+            if cid not in world.polities:
+                cap = state.capital_center(cid)
+                if cap is not None:
+                    state.weather.register_country(cid, cap)
         state.eliminated = dict(data.get("eliminated", {}))
         # Weather still samples the whole grid, so a dead realm only comes back through the
         # tombstone: forget its capital readings again the way the settlement did.
