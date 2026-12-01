@@ -2745,6 +2745,8 @@ function render(force=false){
   const dpr=Math.min(window.devicePixelRatio||1,2),w=mapPanel.clientWidth,h=mapPanel.clientHeight;
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
   if(!WORLD)return;
+  const oceanBg=mapMode==='political'?BIOME_COLORS.ocean:mapMode==='rain'?'#143c4d':(mapMode==='resources'||mapMode==='routes'||mapMode==='logistics')?'#0b2833':BATHYMETRY[2];
+  ctx.fillStyle=oceanBg;ctx.fillRect(0,0,w,h);
   const scale=fitScale*zoom,owners=currentTerritory().owners;
   ctx.save();try{ctx.translate(baseOffX+panX,baseOffY+panY);ctx.scale(scale,scale);
   ctx.lineWidth=Math.max(.05,.2/scale);
