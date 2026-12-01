@@ -75,35 +75,37 @@ def update_provincial_unrest(state: Any) -> list[dict[str, Any]]:
             if state.is_capital(country, city):
                 city.unrest = 0.0
                 continue
+            in_crisis = overext > 0 or country.stability < 45.0 or country.war_exhaustion >= 10.0
             delta = 0.0
             if overext > 0:
-                delta += 0.18 * overext
-            if country.stability < 45.0:
-                delta += (45.0 - country.stability) * 0.015
-            if country.war_exhaustion >= 8.0:
-                delta += (country.war_exhaustion - 8.0) * 0.03
-            if capital is not None:
+                delta += 0.08 * overext
+            if country.stability < 40.0:
+                delta += (40.0 - country.stability) * 0.008
+            if country.war_exhaustion >= 10.0:
+                delta += (country.war_exhaustion - 10.0) * 0.015
+            if capital is not None and (overext > 0 or country.stability < 50.0):
                 dist = hex_distance(city.center, capital)
-                if dist >= 10:
-                    delta += 0.08
-                elif dist >= 6:
+                if dist >= 12:
                     delta += 0.03
-            if city.security < 40.0:
-                delta += 0.10
-            if city.food_unmet > 0.0:
-                delta += 0.12
-            if city.budget == "austerity":
+                elif dist >= 8:
+                    delta += 0.01
+            if city.security < 35.0:
                 delta += 0.05
+            if city.food_unmet > 0.0:
+                delta += 0.06
+            if city.budget == "austerity":
+                delta += 0.03
 
-            if country.stability >= 65.0 and overext == 0:
-                delta -= 0.30
-            if city.security >= 65.0:
-                delta -= 0.18
+            if country.stability >= 55.0 and overext == 0:
+                delta -= 0.35
+            if city.security >= 55.0:
+                delta -= 0.20
             if any(hex_distance(g_tile, city.center) <= 1 for g_tile in garrison_tiles):
-                delta -= 0.25
+                delta -= 0.30
 
             prev = float(getattr(city, "unrest", 0.0))
-            city.unrest = round(max(0.0, min(100.0, prev + delta)), 4)
+            ceiling = 100.0 if in_crisis else 85.0
+            city.unrest = round(max(0.0, min(ceiling, prev + delta)), 4)
             if prev < 65.0 <= city.unrest:
                 recent_warn = any(
                     ev.get("type") == "provincial_unrest_warning"
