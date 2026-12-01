@@ -1548,21 +1548,25 @@ function fitMap(){
   }
   constrainMapView();render(true);
 }
-function constrainMapView(left=0,top=0,right=mapPanel.clientWidth,bottom=mapPanel.clientHeight){
+function constrainMapView(left=0,top=0,right=mapPanel.clientWidth,bottom=mapPanel.clientHeight,freeMargin=true){
   if(!WORLD)return;
   const scale=fitScale*zoom,width=WORLD.metadata.grid_width,height=WORLD.metadata.grid_height;
-  const fit=(offset,pan,minimum,maximum,start,end)=>{
-    if((maximum-minimum)*scale<=end-start)return(start+end-(minimum+maximum)*scale)/2-offset;
-    return Math.max(end-offset-maximum*scale,Math.min(start-offset-minimum*scale,pan));
+  const padX=freeMargin?Math.min((right-left)*.32,Math.max(260,(right-left)*.26)):0;
+  const padY=freeMargin?Math.min((bottom-top)*.28,Math.max(140,(bottom-top)*.20)):0;
+  const fit=(offset,pan,minimum,maximum,start,end,pad)=>{
+    if(!freeMargin&&(maximum-minimum)*scale<=end-start)return(start+end-(minimum+maximum)*scale)/2-offset;
+    const minPan=start+pad-offset-maximum*scale,maxPan=end-pad-offset-minimum*scale;
+    if(minPan>maxPan)return(minPan+maxPan)/2;
+    return Math.max(minPan,Math.min(maxPan,pan));
   };
-  panX=fit(baseOffX,panX,-1,Math.sqrt(3)*(width-.5)+1,left,right);
-  panY=fit(baseOffY,panY,-1,1.5*(height-1)+1,top,bottom);
+  panX=fit(baseOffX,panX,-1,Math.sqrt(3)*(width-.5)+1,left,right,padX);
+  panY=fit(baseOffY,panY,-1,1.5*(height-1)+1,top,bottom,padY);
 }
 function showWholeMap(){
   if(!WORLD)return;
   const w=mapPanel.clientWidth,h=mapPanel.clientHeight,scale=fitScale;
   zoom=Math.min((w-26)/(Math.sqrt(3)*(WORLD.metadata.grid_width+.5)*scale),(h-72)/((1.5*WORLD.metadata.grid_height+1)*scale));
-  constrainMapView(8,8,w-8,h-48);render(true);
+  constrainMapView(8,8,w-8,h-48,false);render(true);
 }
 function hexPath(x,y,r=.98,c=ctx){c.beginPath();for(let i=0;i<6;i++){
   const a=(60*i-30)*Math.PI/180,xx=x+r*Math.cos(a),yy=y+r*Math.sin(a);
