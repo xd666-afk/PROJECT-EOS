@@ -1758,7 +1758,7 @@ function roadSegments(){
     roadTiles.map(item=>item[0]+','+item[1]+','+item[3]).sort().join('|');
   if(roadNetworkCache.key===key)return roadNetworkCache.segments;
   const segments=[];
-  for(const polity of WORLD.polities){
+  for(const polity of livePolities()){
     const ownRoads=roadTiles.filter(item=>item[3]===polity.id).map(item=>[item[0],item[1]]);
     if(!ownRoads.length)continue;
     const initial=(WORLD?.road_cells||[])
@@ -2623,6 +2623,30 @@ function drawLogisticsNetwork(scale){
     ctx.restore();
   }
 }
+function drawTradeLinks(scale){
+  if(!STATE?.countries||!WORLD)return;
+  ctx.save();ctx.strokeStyle='#d4a856';ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.lineWidth=Math.max(.12,2.2/scale);ctx.globalAlpha=.88;ctx.setLineDash([.38,.24]);
+  for(const [cid,c] of Object.entries(STATE.countries)){
+    for(const pact of c.diplomacy?.active_pacts||[]){
+      if(pact.pact!=='TRADE'||pact.status!=='ACTIVE'||pact.sender!==cid)continue;
+      const partner=STATE.countries[pact.target];
+      if(!partner||!c.cities?.length||!partner.cities?.length)continue;
+      const start=c.cities[0].center,end=partner.cities[0].center;
+      const path=shortestLandPath(start,end);
+      ctx.beginPath();
+      if(path&&path.length>=2){
+        path.forEach((coord,i)=>i?ctx.lineTo(cx(coord),cy(coord)):ctx.moveTo(cx(coord),cy(coord)));
+      }else{
+        const ax=cx(start),ay=cy(start),bx=cx(end),by=cy(end);
+        const mx=(ax+bx)/2,my=(ay+by)/2-Math.hypot(bx-ax,by-ay)*.14;
+        ctx.moveTo(ax,ay);ctx.quadraticCurveTo(mx,my,bx,by);
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);ctx.restore();
+}
 function drawStockWarnings(scale){
   for(const city of STATE?.countries?.[selectedCountry]?.cities||[]){
     if(!supplyProblem(city))continue;
@@ -2842,6 +2866,7 @@ function render(force=false){
   }
   if(mapMode==='satellite')drawSatelliteTerritories(scale,owners);
   if(mapMode!=='resources')drawRoadNetwork(scale,mapMode==='routes'||mapMode==='satellite');
+  if(mapMode==='routes'||mapMode==='logistics')drawTradeLinks(scale);
   if(mapMode==='logistics')drawLogisticsNetwork(scale);
   drawOrderPreview(scale);
   drawPlannedRoad(scale);
