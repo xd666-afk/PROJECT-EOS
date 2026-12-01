@@ -2227,15 +2227,24 @@ function prepareAtlas(world){
       if(coastal)traceHexEdge(shore,x,y,side);
     });
   }
-  const lakeRim=new Path2D(),lakeBody=new Path2D();
+  const lakeRim=new Path2D(),lakeBody=new Path2D(),riverBody=new Path2D(),riverRim=new Path2D();
   const lakes=new Set((world.lake_cells||[]).map(cell=>tileKey(cell.tile.col,cell.tile.row)));
+  const riverTileSet=new Set((world.river_cells||[]).map(cell=>tileKey(cell.tile.col,cell.tile.row)));
+  for(const t of world.tiles)if(t[2]&&t[5])riverTileSet.add(tileKey(t[0],t[1]));
+  for(const key of riverTileSet){
+    const [col,row]=key.split(',').map(Number),tile=getTile(col,row);
+    if(!tile?.[2]||lakes.has(key))continue;
+    const x=cx([col,row]),y=cy([col,row]),dirs=row&1?HEX_DIR_ODD:HEX_DIR_EVEN;
+    traceAtlasHex(riverBody,x,y,1.0);
+    dirs.forEach(([dx,dy],side)=>{if(!riverTileSet.has(tileKey(col+dx,row+dy)))traceHexEdge(riverRim,x,y,side,.9);});
+  }
   for(const cell of world.lake_cells||[]){
     const {col,row}=cell.tile;if(!getTile(col,row))continue;
     const x=cx([col,row]),y=cy([col,row]),dirs=row&1?HEX_DIR_ODD:HEX_DIR_EVEN;
     traceAtlasHex(lakeBody,x,y,1.015);
     dirs.forEach(([dx,dy],side)=>{if(!lakes.has(tileKey(col+dx,row+dy)))traceHexEdge(lakeRim,x,y,side,.9);});
   }
-  return {base,depths,colors,shore,rows,lakeBody,lakeRim,staticOwners:Object.fromEntries(
+  return {base,depths,colors,shore,rows,lakeBody,lakeRim,riverBody,riverRim,staticOwners:Object.fromEntries(
     world.tiles.filter(t=>t[4]).map(t=>[tileKey(t[0],t[1]),t[4]]))};
 }
 function traceAtlasHex(path,x,y,radius){
@@ -2509,11 +2518,20 @@ function riverPaintPaths(){
 function drawRiverNetwork(scale,strong=false){
   const paths=riverPaintPaths(),boost=strong?1.16:1;
   ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
-  const passes=[['rgba(4, 18, 26, 0.36)',1.5,1],['#3d95b5',0,1],['rgba(206, 242, 250, 0.38)',0,.27]];
+  if(atlas?.riverBody){
+    ctx.fillStyle=strong?'rgba(41, 130, 163, 0.88)':'rgba(34, 114, 145, 0.80)';
+    ctx.fill(atlas.riverBody);
+    ctx.strokeStyle='rgba(176, 232, 242, 0.28)';
+    ctx.lineWidth=Math.min(.1,0.9/scale);
+    ctx.stroke(atlas.riverRim);
+  }
+  const passes=[['rgba(4, 18, 26, 0.30)',.12,1],['#46a4c7',0,1],['rgba(214, 246, 252, 0.42)',0,.28]];
   for(const [color,padding,weight] of passes){
     ctx.strokeStyle=color;
     paths.forEach((path,i)=>{
-      ctx.lineWidth=(1.5+i*.65+padding)*weight*boost/scale;
+      const worldWidth=(.22+i*.08+padding)*weight*boost;
+      const minScreen=(1.5+i*.65+padding*8)*weight*boost/scale;
+      ctx.lineWidth=Math.max(worldWidth,minScreen);
       ctx.stroke(path);
     });
   }
