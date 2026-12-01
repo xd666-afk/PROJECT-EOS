@@ -38,9 +38,10 @@ button,select{font:inherit;color:var(--ink);background:var(--panel-2);
   border:1px solid var(--line-2);border-radius:7px;cursor:pointer;transition:.15s}
 button:hover,select:hover{background:var(--panel-3);border-color:#57747f}
 button:disabled{opacity:.38;cursor:not-allowed}
-button.primary{background:linear-gradient(180deg,#d7ab60,#b7863d);border-color:#efd295;
-  color:#22180a;font-weight:650}
-button.primary:hover{filter:brightness(1.08)}
+button.primary{background:linear-gradient(180deg,#e0b668,#bf8d3e);border-color:#f4d99e;
+  color:#1a1206;font-weight:650}
+button.primary small{color:#3d2b0d;opacity:.92}
+button.primary:hover:not(:disabled){background:linear-gradient(180deg,#e7c076,#c99645);border-color:#f6dfaa;filter:brightness(1.04)}
 .app{height:100%;display:flex;flex-direction:column;padding-left:var(--rail)}
 .rail{position:fixed;left:0;top:0;bottom:0;width:var(--rail);z-index:60;display:flex;flex-direction:column;
   align-items:stretch;gap:3px;padding:10px 8px;background:linear-gradient(180deg,#0a1b23,#061117);
@@ -270,6 +271,9 @@ button.primary:hover{filter:brightness(1.08)}
   background:#0b2029c7;border-color:#3a5661;display:flex;justify-content:space-between;align-items:center}
 .pause-list button:hover{border-color:var(--accent);padding-left:17px}
 .pause-list button small{color:var(--faint);font-size:9px}
+.pause-list button.primary{background:linear-gradient(180deg,#e0b668,#bf8d3e);border-color:#f4d99e;color:#1a1206;font-weight:650}
+.pause-list button.primary:hover:not(:disabled){background:linear-gradient(180deg,#e7c076,#c99645);border-color:#f6dfaa;filter:brightness(1.04)}
+.pause-list button.primary small{color:#3d2b0d;opacity:.92}
 .pause-foot{display:flex;justify-content:space-between;color:#627f88;font-size:9px;margin-top:18px}
 .topbar{height:74px;min-height:74px;display:grid;grid-template-columns:230px minmax(260px,1fr) auto;
   align-items:center;gap:16px;padding:8px 16px;border-bottom:1px solid var(--line);
@@ -711,6 +715,9 @@ body.right-panel-open .notice-stack{right:354px}
 .map-legend{max-width:calc(100% - 30px);font-size:10px}.notice-stack{bottom:62px;pointer-events:none}
 .menu-actions button.primary{color:#1a1206}
 .menu-actions button.primary small{color:#3d2b0d;opacity:.92}
+body button.primary{background:linear-gradient(180deg,#e0b668,#bf8d3e);border-color:#f4d99e;color:#1a1206;font-weight:650}
+body button.primary small{color:#3d2b0d;opacity:.92}
+body button.primary:hover:not(:disabled){background:linear-gradient(180deg,#e7c076,#c99645);border-color:#f6dfaa;filter:brightness(1.04)}
 .notice-bubble{pointer-events:auto;font-size:11px;max-width:290px}.notice-bubble:nth-child(n+2){display:none}
 /* Secondary views are drawers: the map and the clock stay in place. */
 .modal{left:auto;right:0;top:var(--top);width:min(790px,calc(100vw - 360px));border-left:1px solid var(--line-2);box-shadow:-16px 0 45px #0005;background:var(--shell)}
