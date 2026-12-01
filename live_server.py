@@ -37,6 +37,22 @@ from map_sizes import DEFAULT_MAP_SIZE, MAP_SIZES, map_size_spec
 BASE_DIR = Path(__file__).resolve().parent
 DASHBOARD_HTML = BASE_DIR / "dashboard.html"
 SAVE_DIR = BASE_DIR / "runs" / "saves"
+API_PRESETS = [
+    {"id": "deepseek", "label": "DeepSeek", "base_url": "https://api.deepseek.com/v1", "model": "deepseek-chat"},
+    {"id": "openai", "label": "OpenAI", "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini"},
+    {"id": "siliconflow", "label": "硅基流动 (SiliconFlow)", "base_url": "https://api.siliconflow.cn/v1", "model": "deepseek-ai/DeepSeek-V3"},
+    {"id": "ollama", "label": "本地 Ollama", "base_url": "http://127.0.0.1:11434/v1", "model": "qwen2.5:14b"},
+    {"id": "custom", "label": "自定义 OpenAI 兼容", "base_url": "", "model": ""},
+]
+
+
+def _mask_api_key(key: str) -> str:
+    cleaned = str(key or "").strip()
+    if not cleaned:
+        return ""
+    if len(cleaned) <= 8:
+        return "*" * len(cleaned)
+    return f"{cleaned[:4]}***{cleaned[-4:]}"
 ASSETS_DIR = BASE_DIR / "assets"
 COUNTRY_COLORS = {
     "ELAR": "#e7b45f",
@@ -155,6 +171,8 @@ class LiveSession:
         self.load_path = load_path
         self.simulation = self._new_simulation()
         self._sync_personality_meta()
+        if budget is None and historian is None:
+            self._restore_local_api_settings()
         self._message_cursor = len(self.simulation.state.event_log)
         self._last_message_days: dict[str, int] = {}
         self.speed = speed
@@ -705,6 +723,185 @@ class LiveSession:
                 max_cost_usd=self.budget.max_cost_usd,
             )
 
+    def _local_secrets_path(self) -> Path:
+        return SAVE_DIR.parent / "local_secrets.json"
+
+    def _read_local_api_file(self) -> dict:
+        path = self._local_secrets_path()
+        if not path.exists():
+            return {}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, json.JSONDecodeError):
+            return {}
+
+    def _restore_local_api_settings(self) -> None:
+        data = self._read_local_api_file()
+        if not data:
+            return
+        api_key = str(data.get("api_key") or "").strip()
+        if api_key and not os.environ.get("EOS_API_KEY"):
+            os.environ["EOS_API_KEY"] = api_key
+        if data.get("max_calls") is not None and data.get("max_cost_usd") is not None:
+            self.budget.max_calls = int(data["max_calls"])
+            self.budget.max_cost_usd = float(data["max_cost_usd"])
+        base_url = str(data.get("base_url") or "").strip()
+        model = str(data.get("model") or "").strip()
+        provider = str(data.get("provider") or "custom").strip() or "custom"
+        if base_url and model:
+            try:
+                settings = LLMSettings.from_dict(
+                    "HISTORIAN",
+                    {"provider": provider, "model": model, "base_url": base_url, "api_key_env": "EOS_API_KEY"},
+                )
+                self.historian = HistorianNarrator(settings, self.budget)
+            except ValueError:
+                pass
+
+    def get_api_settings(self) -> dict:
+        with self.lock:
+            data = self._read_local_api_file()
+            active_key = str(data.get("api_key") or os.environ.get("EOS_API_KEY") or "").strip()
+            return {
+                "ok": True,
+                "configured": bool(active_key),
+                "api_key_masked": _mask_api_key(active_key),
+                "provider": str(data.get("provider") or "deepseek"),
+                "base_url": str(data.get("base_url") or "https://api.deepseek.com/v1"),
+                "model": str(data.get("model") or "deepseek-chat"),
+                "ai_mode": str(data.get("ai_mode") or "dual"),
+                "max_calls": self.budget.max_calls if self.budget.max_calls is not None else int(data.get("max_calls", 200)),
+                "max_cost_usd": self.budget.max_cost_usd if self.budget.max_cost_usd is not None else float(data.get("max_cost_usd", 2.0)),
+                "presets": API_PRESETS,
+                "budget": self.budget.summary(),
+            }
+
+    def save_api_settings(self, payload: dict) -> dict:
+        from agents.dual_ai import DualLayerAgent
+        with self.lock:
+            existing = self._read_local_api_file()
+            clear_key = bool(payload.get("clear_key", False))
+            incoming_key = str(payload.get("api_key") or "").strip()
+            if clear_key:
+                api_key = ""
+                os.environ.pop("EOS_API_KEY", None)
+            elif incoming_key:
+                api_key = incoming_key
+                os.environ["EOS_API_KEY"] = api_key
+            else:
+                api_key = str(existing.get("api_key") or os.environ.get("EOS_API_KEY") or "").strip()
+                if api_key:
+                    os.environ["EOS_API_KEY"] = api_key
+
+            provider = str(payload.get("provider") or existing.get("provider") or "deepseek").strip() or "deepseek"
+            base_url = str(payload.get("base_url") if "base_url" in payload else existing.get("base_url") or "https://api.deepseek.com/v1").strip()
+            model = str(payload.get("model") if "model" in payload else existing.get("model") or "deepseek-chat").strip()
+            ai_mode = str(payload.get("ai_mode") or existing.get("ai_mode") or "dual").strip()
+            if ai_mode not in {"mock", "dual", "llm"}:
+                return {"ok": False, "error": "ai_mode 只能是 mock、dual 或 llm"}
+
+            max_calls = int(payload.get("max_calls", existing.get("max_calls", 200)))
+            max_cost_usd = float(payload.get("max_cost_usd", existing.get("max_cost_usd", 2.0)))
+            if max_calls < 0 or max_cost_usd < 0:
+                return {"ok": False, "error": "预算次数与费用必须非负"}
+            self.budget.max_calls = max_calls
+            self.budget.max_cost_usd = max_cost_usd
+
+            llm_settings = None
+            if ai_mode in {"dual", "llm"} or (base_url and model):
+                if not base_url or not model:
+                    if ai_mode != "mock":
+                        return {"ok": False, "error": "请填写完整的 Base URL 和模型名称"}
+                else:
+                    try:
+                        llm_settings = LLMSettings.from_dict(
+                            "GLOBAL",
+                            {"provider": provider, "model": model, "base_url": base_url, "api_key_env": "EOS_API_KEY"},
+                        )
+                    except ValueError as exc:
+                        return {"ok": False, "error": str(exc)}
+
+            saved = {
+                "api_key": api_key,
+                "provider": provider,
+                "base_url": base_url,
+                "model": model,
+                "ai_mode": ai_mode,
+                "max_calls": max_calls,
+                "max_cost_usd": max_cost_usd,
+            }
+            secrets_path = self._local_secrets_path()
+            secrets_path.parent.mkdir(parents=True, exist_ok=True)
+            secrets_path.write_text(json.dumps(saved, ensure_ascii=False, indent=2), encoding="utf-8")
+
+            if llm_settings is not None:
+                self.historian = HistorianNarrator(llm_settings, self.budget)
+            else:
+                self.historian = HistorianNarrator()
+
+            if payload.get("apply_to_all", True) and self.scheduler is not None:
+                for cid in list(self.simulation.state.countries):
+                    if ai_mode == "mock" or llm_settings is None:
+                        self.scheduler.agents[cid] = HeuristicAgent(cid)
+                        self.agent_meta[cid] = {
+                            "mode": "mock",
+                            "provider": "mock",
+                            "model": "heuristic",
+                            "personality": self.simulation.state.countries[cid].personality,
+                        }
+                    elif ai_mode == "dual":
+                        self.scheduler.agents[cid] = DualLayerAgent(
+                            cid, settings=llm_settings, budget=self.budget
+                        )
+                        self.agent_meta[cid] = {
+                            "mode": "dual_layer",
+                            "provider": provider,
+                            "model": model,
+                            "base_url": base_url,
+                            "api_key_env": "EOS_API_KEY",
+                            "personality": self.simulation.state.countries[cid].personality,
+                        }
+                    else:
+                        self.scheduler.agents[cid] = OpenAICompatibleAgent(
+                            cid, llm_settings, self.budget
+                        )
+                        self.agent_meta[cid] = {
+                            "mode": "openai_compatible",
+                            "provider": provider,
+                            "model": model,
+                            "base_url": base_url,
+                            "api_key_env": "EOS_API_KEY",
+                            "personality": self.simulation.state.countries[cid].personality,
+                        }
+            return self.get_api_settings()
+
+    def test_api_settings(self) -> dict:
+        from agents.llm_adapter import post_chat_completion
+        cfg = self.get_api_settings()
+        if not cfg["configured"]:
+            return {"ok": False, "error": "请先输入并保存 API Key"}
+        if not cfg["base_url"] or not cfg["model"]:
+            return {"ok": False, "error": "请先填写 Base URL 与模型名称"}
+        try:
+            settings = LLMSettings.from_dict(
+                "TEST",
+                {"provider": cfg["provider"], "model": cfg["model"], "base_url": cfg["base_url"], "api_key_env": "EOS_API_KEY", "timeout_seconds": 15.0},
+            )
+            resp = post_chat_completion(
+                settings,
+                {
+                    "model": settings.model,
+                    "messages": [{"role": "user", "content": "Reply with OK"}],
+                    "max_tokens": 16,
+                    "temperature": 0.0,
+                },
+            )
+            reply = str(resp["choices"][0]["message"]["content"]).strip()[:80]
+            return {"ok": True, "reply": reply or "OK"}
+        except Exception as exc:
+            return {"ok": False, "error": f"连接失败：{exc}"}
+
     def configure_budget(self, max_calls: object, max_cost_usd: object) -> dict:
         with self.lock:
             try:
@@ -1254,6 +1451,8 @@ class Handler(BaseHTTPRequestHandler):
                 "saves": self.session.list_saves(),
                 "current": self.session.current_save_id,
             })
+        elif path == "/api/settings/api":
+            self._json(self.session.get_api_settings(), monthly_fields=False)
         elif path == "/api/diary":
             params = parse_qs(urlparse(self.path).query)
             country_id = params.get("country", [None])[0]
@@ -1293,6 +1492,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/agents/budget", "/api/agents/personality", "/api/new_game", "/api/saves",
             "/api/map_preview", "/api/march_preview", "/api/road_preview", "/api/building_preview",
             "/api/situations", "/api/chronicle/export", "/api/chronicle/compile",
+            "/api/settings/api", "/api/settings/api/test",
         }:
             self._json({"error": "not found"}, 404)
             return
@@ -1309,6 +1509,14 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if self.path == "/api/chronicle/compile":
                 result = self.session.compile_chronicle(payload.get("fact_id"))
+                self._json(result, monthly_fields=False)
+                return
+            if self.path == "/api/settings/api":
+                result = self.session.save_api_settings(payload)
+                self._json(result, monthly_fields=False)
+                return
+            if self.path == "/api/settings/api/test":
+                result = self.session.test_api_settings()
                 self._json(result, monthly_fields=False)
                 return
             if self.path == "/api/situations":

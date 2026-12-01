@@ -72,11 +72,15 @@ button.primary:hover{filter:brightness(1.08)}
 .menu h1{font:500 clamp(36px,6vw,72px)/.95 Georgia,serif;letter-spacing:2px;margin:12px 0 4px}
 .menu h1 span{color:var(--accent);font-style:italic}
 .menu-lead{color:var(--muted);font-size:12px;max-width:530px;line-height:1.7;margin-bottom:24px}
-.menu-actions{display:flex;flex-direction:column;gap:7px;width:min(330px,100%)}
-.menu-actions button{min-height:46px;text-align:left;padding:0 15px;font-size:12px;
-  display:flex;justify-content:space-between;align-items:center;background:#0b2029dd}
-.menu-actions button.primary{color:#22180a}
-.menu-actions small{font-size:9px;opacity:.7;font-weight:400}
+.menu-actions{display:flex;flex-direction:column;gap:8px;width:min(350px,100%)}
+.menu-actions button{min-height:46px;text-align:left;padding:0 15px;font-size:12.5px;font-weight:500;
+  display:flex;justify-content:space-between;align-items:center;
+  background:#14313d;border:1px solid #4e7382;color:#eef4f2}
+.menu-actions button:hover:not(:disabled){background:#1b404f;border-color:#6d97a8}
+.menu-actions button.primary{background:linear-gradient(180deg,#e0b668,#bf8d3e);border-color:#f4d99e;color:#1a1206;font-weight:650}
+.menu-actions button.primary:hover:not(:disabled){filter:brightness(1.07)}
+.menu-actions small{font-size:9.5px;color:#b2c8cf;font-weight:400}
+.menu-actions button.primary small{color:#3d2b0d;opacity:.92}
 .menu-foot{position:absolute;left:7vw;right:7vw;bottom:18px;display:flex;justify-content:space-between;
   color:#68838b;font-size:9px;z-index:2}
 .load-screen{background:linear-gradient(145deg,#07171f,#0a202a);padding:24px 6vw;overflow:auto}
@@ -763,7 +767,8 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
       <button id="loadMenuBtn">载入存档 <small id="saveCount">0 个存档</small></button>
       <button id="newWorldMenuBtn">新建世界 <small>随机地图与自定义国家</small></button>
       <button id="painterMenuBtn">手绘地图 <small>自己画世界，实时算行军</small></button>
-      <button id="menuAgentsBtn">AI 席位 <small>逐国选择模型</small></button>
+      <button id="menuSettingsBtn">系统设置 <small>统一配置 API Key 与模型</small></button>
+      <button id="menuAgentsBtn" hidden>AI 席位 <small>逐国选择模型</small></button>
     </div>
   </div>
   <div class="menu-foot"><span>Project Eos · deterministic simulation</span><span>本地观察台 127.0.0.1</span></div>
@@ -1077,18 +1082,59 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
       <button class="primary" id="resumeGameBtn">继续游戏 <small>Esc</small></button>
       <button id="pauseSaveBtn">保存游戏 <small>当前存档</small></button>
       <button id="pauseLoadBtn">载入存档 <small>切换时间线</small></button>
-      <button id="pauseAgentsBtn">AI 席位 <small>逐国模型</small></button>
+      <button id="pauseSettingsBtn">系统设置 <small>API Key 与模型</small></button>
+      <button id="pauseAgentsBtn">AI 席位 <small>逐国微调</small></button>
       <button id="pauseDiaryBtn">AI 日记 <small>LLM 决策叙事</small></button>
       <button id="pauseMainBtn">返回主菜单 <small>自动保存</small></button>
     </div>
     <div class="pause-foot"><span>游戏时间已停止</span><span>Project Eos · v0.5</span></div>
   </div>
 </div>
+<div class="pause-menu" id="settingsModal" hidden style="z-index:130">
+  <div class="pause-card" style="width:min(540px,92vw);max-height:88vh;overflow:auto">
+    <div class="deck-crumb">系统 / 设置</div>
+    <div class="menu-kicker">API &amp; MODEL SETTINGS</div>
+    <h2 style="margin-bottom:4px">统一 API 与模型设置</h2>
+    <div class="pause-sub" id="settingsApiStatus">正在读取本机配置…</div>
+    <div class="ai-fields" style="margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:8px;background:#0a1c24">
+      <label class="wide">服务商预设
+        <select id="setApiPreset">
+          <option value="deepseek">DeepSeek（推荐）</option>
+          <option value="openai">OpenAI</option>
+          <option value="siliconflow">硅基流动 (SiliconFlow)</option>
+          <option value="ollama">本地 Ollama</option>
+          <option value="custom">自定义 OpenAI 兼容</option>
+        </select>
+      </label>
+      <label class="wide">API Key（仅存本机 runs/local_secrets.json，绝不上传）
+        <input id="setApiKey" type="password" autocomplete="off" placeholder="粘贴你的 API Key（如 sk-...）">
+      </label>
+      <label>Base URL<input id="setApiBaseUrl" type="text" placeholder="https://api.deepseek.com/v1"></label>
+      <label>模型名称<input id="setApiModel" type="text" placeholder="deepseek-chat"></label>
+      <label class="wide">AI 运行模式
+        <select id="setAiMode">
+          <option value="dual">双层省流 AI（推荐：平时零费用，仅危机/开战/时代跃迁调用 API）</option>
+          <option value="llm">全量 LLM（每月调用 API）</option>
+          <option value="mock">纯规则 AI（完全零费用，不调用 API）</option>
+        </select>
+      </label>
+      <label>最大调用次数<input id="setBudgetCalls" type="number" min="0" step="10" value="200"></label>
+      <label>费用上限 USD<input id="setBudgetCost" type="number" min="0" step="0.5" value="2.0"></label>
+    </div>
+    <div id="settingsTestOutput" class="hint" style="min-height:18px;margin-bottom:8px"></div>
+    <div class="pause-list" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <button class="primary" id="saveSettingsApiBtn">保存并应用</button>
+      <button id="testSettingsApiBtn">测试连接</button>
+      <button id="clearSettingsKeyBtn">清除已存密钥</button>
+      <button id="closeSettingsBtn">关闭设置</button>
+    </div>
+  </div>
+</div>
 <div class="modal" id="agentsModal" hidden>
   <div class="modal-card">
     <div class="modal-head">
-      <div><div class="deck-crumb">指挥台 / AI</div><h2>国家 AI 席位</h2><p>逐国选择激进/中立/保守性格，以及 Mock 或任意 OpenAI 兼容模型。密钥只读取本机环境变量，不进入页面或存档。</p></div>
-      <div class="deck-head-actions"><button id="agentsClose">关闭面板 · Esc</button></div>
+      <div><div class="deck-crumb">指挥台 / AI</div><h2>国家 AI 席位</h2><p>逐国调整性格或单独覆盖模型；统一 API Key 与默认模型请在「系统设置」中配置。</p></div>
+      <div class="deck-head-actions"><button id="openSettingsFromAgents">统一 API 设置</button><button id="agentsClose">关闭面板 · Esc</button></div>
     </div>
     <div class="deck-tabs" id="aiTabs">
       <button data-ai-tab="seats" class="on">席位配置</button>
@@ -4874,6 +4920,86 @@ $('resumeGameBtn').onclick=closePauseMenu;
 $('pauseSaveBtn').onclick=saveNow;
 $('pauseLoadBtn').onclick=async()=>{loadOrigin='pause';$('pauseMenu').hidden=true;await refreshSaves();showOnlyScreen('load');};
 $('pauseAgentsBtn').onclick=openAgents;
+let settingsPresets=[];
+async function openSettingsModal(){
+  $('settingsModal').hidden=false;
+  $('settingsTestOutput').textContent='';
+  try{
+    const resp=await fetch('/api/settings/api');
+    const data=await resp.json();
+    settingsPresets=data.presets||[];
+    $('setApiPreset').value=data.provider||'deepseek';
+    $('setApiBaseUrl').value=data.base_url||'';
+    $('setApiModel').value=data.model||'';
+    $('setAiMode').value=data.ai_mode||'dual';
+    $('setBudgetCalls').value=data.max_calls??200;
+    $('setBudgetCost').value=data.max_cost_usd??2.0;
+    $('setApiKey').value='';
+    $('setApiKey').placeholder=data.configured?`已配置 ${data.api_key_masked}（留空则保持当前密钥）`:'粘贴你的 API Key（如 sk-...）';
+    $('settingsApiStatus').textContent=data.configured
+      ?`当前状态：已配置密钥 (${data.api_key_masked}) · 预算 ${data.max_calls} 次 / $${data.max_cost_usd}`
+      :'当前状态：尚未配置 API Key（默认使用零费用规则 AI）';
+  }catch(e){
+    $('settingsApiStatus').textContent='无法读取设置，请确认本地服务正在运行。';
+  }
+}
+$('setApiPreset').onchange=()=>{
+  const chosen=settingsPresets.find(p=>p.id===$('setApiPreset').value);
+  if(chosen&&chosen.id!=='custom'){
+    $('setApiBaseUrl').value=chosen.base_url||'';
+    $('setApiModel').value=chosen.model||'';
+  }
+};
+$('saveSettingsApiBtn').onclick=async()=>{
+  $('settingsTestOutput').textContent='正在保存并应用到所有国家与史官…';
+  try{
+    const resp=await fetch('/api/settings/api',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        provider:$('setApiPreset').value,
+        api_key:$('setApiKey').value.trim(),
+        base_url:$('setApiBaseUrl').value.trim(),
+        model:$('setApiModel').value.trim(),
+        ai_mode:$('setAiMode').value,
+        max_calls:Number($('setBudgetCalls').value||0),
+        max_cost_usd:Number($('setBudgetCost').value||0),
+        apply_to_all:true,
+      }),
+    });
+    const data=await resp.json();
+    if(!data.ok){$('settingsTestOutput').textContent='保存失败：'+(data.error||'未知错误');return;}
+    $('setApiKey').value='';
+    $('setApiKey').placeholder=data.configured?`已配置 ${data.api_key_masked}（留空则保持当前密钥）`:'粘贴你的 API Key（如 sk-...）';
+    $('settingsApiStatus').textContent=data.configured
+      ?`当前状态：已配置密钥 (${data.api_key_masked}) · 预算 ${data.max_calls} 次 / $${data.max_cost_usd}`
+      :'当前状态：未配置 API Key（使用规则 AI）';
+    $('settingsTestOutput').textContent='已保存并应用到所有国家 AI 与世界史官！';
+    showToast('API 与模型设置已保存生效');
+    if(gameLoaded)await poll(true);
+  }catch(e){$('settingsTestOutput').textContent='保存请求失败';}
+};
+$('testSettingsApiBtn').onclick=async()=>{
+  $('settingsTestOutput').textContent='正在发送轻量连通性测试…';
+  try{
+    const resp=await fetch('/api/settings/api/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const data=await resp.json();
+    $('settingsTestOutput').textContent=data.ok?`连接成功！模型回复：${data.reply}`:(data.error||'连接失败');
+  }catch(e){$('settingsTestOutput').textContent='测试请求失败';}
+};
+$('clearSettingsKeyBtn').onclick=async()=>{
+  const resp=await fetch('/api/settings/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({clear_key:true,ai_mode:'mock',apply_to_all:true})});
+  const data=await resp.json();
+  if(data.ok){
+    $('setApiKey').value='';$('setApiKey').placeholder='粘贴你的 API Key（如 sk-...）';
+    $('setAiMode').value='mock';
+    $('settingsApiStatus').textContent='当前状态：已清除本机密钥，已切回零费用规则 AI';
+    $('settingsTestOutput').textContent='本机 API Key 已清除。';
+  }
+};
+$('closeSettingsBtn').onclick=()=>{$('settingsModal').hidden=true;};
+$('menuSettingsBtn').onclick=openSettingsModal;
+$('pauseSettingsBtn').onclick=openSettingsModal;
+$('openSettingsFromAgents').onclick=openSettingsModal;
 $('pauseMainBtn').onclick=async()=>{
   if(confirm('返回主菜单？当前进度会先自动保存。'))await returnToMenu();
 };

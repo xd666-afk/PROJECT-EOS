@@ -90,3 +90,39 @@ def test_live_session_building_preview_smoke(monkeypatch, tmp_path: Path):
     finally:
         session._stop.set()
         session.thread.join(timeout=2)
+
+
+def test_unified_api_settings_masks_key_and_switches_dual_mode(monkeypatch, tmp_path: Path):
+    import os
+    import live_server
+    from agents.dual_ai import DualLayerAgent
+    from agents.heuristic import HeuristicAgent
+
+    monkeypatch.setattr(live_server, "SAVE_DIR", tmp_path / "saves")
+    monkeypatch.delenv("EOS_API_KEY", raising=False)
+    session = LiveSession(speed=1.0, maximum_day=1, paused=True)
+    try:
+        saved = session.save_api_settings({
+            "provider": "deepseek",
+            "api_key": "sk-test-secret-9999",
+            "base_url": "https://api.deepseek.com/v1",
+            "model": "deepseek-chat",
+            "ai_mode": "dual",
+            "max_calls": 120,
+            "max_cost_usd": 1.5,
+            "apply_to_all": True,
+        })
+        assert saved["ok"] is True
+        assert saved["configured"] is True
+        assert "sk-test-secret-9999" not in json.dumps(saved)
+        assert saved["api_key_masked"].startswith("sk-t") and saved["api_key_masked"].endswith("9999")
+        assert all(isinstance(agent, DualLayerAgent) for agent in session.scheduler.agents.values())
+        assert session.budget.max_calls == 120
+
+        cleared = session.save_api_settings({"clear_key": True, "ai_mode": "mock", "apply_to_all": True})
+        assert cleared["configured"] is False
+        assert all(isinstance(agent, HeuristicAgent) for agent in session.scheduler.agents.values())
+        assert "EOS_API_KEY" not in os.environ
+    finally:
+        session._stop.set()
+        session.thread.join(timeout=2)
