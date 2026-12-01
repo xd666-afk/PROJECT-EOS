@@ -2729,10 +2729,11 @@ function render(force=false){
   const positions=STATE?(STATE.roads||[]).map(x=>x.join(',')).join('|')+STATE.buildings.map(x=>x[0]+','+x[1]+x[2]).join('|')+STATE.projects.map(x=>x[0]+','+x[1]+x[2]+x[5]).join('|'):'';
   const key=[STATE?.day,selectedCountry,selectedTile?.join(','),mapMode,positions,territoryStateKey(),zoom.toFixed(2),panX.toFixed(0),panY.toFixed(0),STATE?threatSignature():''].join('~');
   if(!force&&key===renderKey)return;renderKey=key;
-  const w=mapPanel.clientWidth,h=mapPanel.clientHeight;ctx.clearRect(0,0,w,h);
+  const dpr=Math.min(window.devicePixelRatio||1,2),w=mapPanel.clientWidth,h=mapPanel.clientHeight;
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
   if(!WORLD)return;
   const scale=fitScale*zoom,owners=currentTerritory().owners;
-  ctx.save();ctx.translate(baseOffX+panX,baseOffY+panY);ctx.scale(scale,scale);
+  ctx.save();try{ctx.translate(baseOffX+panX,baseOffY+panY);ctx.scale(scale,scale);
   ctx.lineWidth=Math.max(.05,.2/scale);
   const useTerrain=mapMode==='satellite'&&terrainReady&&terrainImage;
   if(useTerrain){
@@ -2886,7 +2887,7 @@ function render(force=false){
     const x=cx(selectedTile),y=cy(selectedTile);hexPath(x,y,1.02);
     ctx.strokeStyle='#fff2bc';ctx.lineWidth=Math.max(.11,.28/scale);ctx.stroke();
   }
-  ctx.restore();
+  }finally{ctx.restore();}
   positionDiaryBubbles();
 }
 let mapCameraFrame=null;
