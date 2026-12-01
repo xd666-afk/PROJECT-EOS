@@ -165,12 +165,19 @@ async function sendSituation(payload){
   if(situationUI.busy)return null;situationUI.busy=true;
   const submit=$('situationDetailBody').querySelector('button[type=submit]');if(submit)submit.disabled=true;
   const message=$('situationFormMessage');if(message){message.textContent='正在提交…';message.classList.remove('situation-form-error');}
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
   try{
-    const response=await fetch('/api/situations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const response=await fetch('/api/situations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:ctrl.signal});
     const data=monthlyView(await response.json());if(!response.ok||!data.ok)throw Error(data.error||'事态操作未成功');
-    await poll(true);return data.situation;
-  }catch(error){if(message?.isConnected){message.textContent=error.message;message.classList.add('situation-form-error');}else showToast(error.message,true);return null;}
-  finally{situationUI.busy=false;if(submit?.isConnected)submit.disabled=false;}
+    if(message?.isConnected)message.textContent='已施加，正在同步状态…';
+    await poll(true);
+    if(message?.isConnected)message.textContent='';
+    return data.situation;
+  }catch(error){
+    const msg=error?.name==='AbortError'?'请求超时，请检查服务端是否繁忙后重试':(error?.message||'提交失败');
+    if(message?.isConnected){message.textContent=msg;message.classList.add('situation-form-error');}else showToast(msg,true);
+    return null;
+  }finally{clearTimeout(timer);situationUI.busy=false;if(submit?.isConnected)submit.disabled=false;}
 }
 async function refreshSituations(){
   if(!STATE)return;
