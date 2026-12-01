@@ -2200,15 +2200,25 @@ function prepareAtlas(world){
   base.width=Math.ceil(width*ATLAS_RESOLUTION);base.height=Math.ceil(height*ATLAS_RESOLUTION);
   const painter=base.getContext('2d');
   painter.setTransform(ATLAS_RESOLUTION,0,0,ATLAS_RESOLUTION,ATLAS_RESOLUTION,ATLAS_RESOLUTION);
+  const lakes=new Set((world.lake_cells||[]).map(cell=>tileKey(cell.tile.col,cell.tile.row)));
+  const riverTileSet=new Set((world.river_cells||[]).map(cell=>tileKey(cell.tile.col,cell.tile.row)));
+  for(const t of world.tiles)if(t[2]&&t[5])riverTileSet.add(tileKey(t[0],t[1]));
   for(const t of world.tiles){
     const [col,row]=t,key=tileKey(col,row),x=cx(t),y=cy(t);
-    const color=t[2]?satelliteLandColor(t):BATHYMETRY[depths.get(key)]||waterColor();
+    const isLake=lakes.has(key),isRiver=t[2]&&riverTileSet.has(key)&&!isLake;
+    const color=isLake?'#185365':isRiver?'#2b81a3':(t[2]?satelliteLandColor(t):BATHYMETRY[depths.get(key)]||waterColor());
     colors.set(key,color);
     const cell={tile:t,x,y,sprite:null};
     (rows[row]??=[])[col]=cell;
     hexPath(x,y,1.01,painter);
     painter.fillStyle=color;painter.fill();
     if(!t[2])continue;
+    const dirs=row&1?HEX_DIR_ODD:HEX_DIR_EVEN;
+    dirs.forEach(([dx,dy],side)=>{
+      const coastal=depths.get(tileKey(col+dx,row+dy))===0;
+      if(coastal)traceHexEdge(shore,x,y,side);
+    });
+    if(isRiver||isLake)continue;
     const biome=t[3]==='alpine'||t[7]>=2300?'alpine':t[3];
     const variant=((Math.imul(col,73856093)^Math.imul(row,19349663))>>>0)%4;
     const detailKey=biome+':'+variant;
@@ -2221,16 +2231,8 @@ function prepareAtlas(world){
       details.set(detailKey,sprite);
     }
     cell.sprite=details.get(detailKey);
-    const dirs=row&1?HEX_DIR_ODD:HEX_DIR_EVEN;
-    dirs.forEach(([dx,dy],side)=>{
-      const coastal=depths.get(tileKey(col+dx,row+dy))===0;
-      if(coastal)traceHexEdge(shore,x,y,side);
-    });
   }
   const lakeRim=new Path2D(),lakeBody=new Path2D(),riverBody=new Path2D(),riverRim=new Path2D();
-  const lakes=new Set((world.lake_cells||[]).map(cell=>tileKey(cell.tile.col,cell.tile.row)));
-  const riverTileSet=new Set((world.river_cells||[]).map(cell=>tileKey(cell.tile.col,cell.tile.row)));
-  for(const t of world.tiles)if(t[2]&&t[5])riverTileSet.add(tileKey(t[0],t[1]));
   for(const key of riverTileSet){
     const [col,row]=key.split(',').map(Number),tile=getTile(col,row);
     if(!tile?.[2]||lakes.has(key))continue;
