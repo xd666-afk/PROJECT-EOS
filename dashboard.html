@@ -2516,25 +2516,14 @@ function riverPaintPaths(){
   return paths;
 }
 function drawRiverNetwork(scale,strong=false){
-  const paths=riverPaintPaths(),boost=strong?1.16:1;
-  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
-  if(atlas?.riverBody){
-    ctx.fillStyle=strong?'rgba(41, 130, 163, 0.88)':'rgba(34, 114, 145, 0.80)';
-    ctx.fill(atlas.riverBody);
-    ctx.strokeStyle='rgba(176, 232, 242, 0.28)';
-    ctx.lineWidth=Math.min(.1,0.9/scale);
-    ctx.stroke(atlas.riverRim);
-  }
-  const passes=[['rgba(4, 18, 26, 0.30)',.12,1],['#46a4c7',0,1],['rgba(214, 246, 252, 0.42)',0,.28]];
-  for(const [color,padding,weight] of passes){
-    ctx.strokeStyle=color;
-    paths.forEach((path,i)=>{
-      const worldWidth=(.22+i*.08+padding)*weight*boost;
-      const minScreen=(1.5+i*.65+padding*8)*weight*boost/scale;
-      ctx.lineWidth=Math.max(worldWidth,minScreen);
-      ctx.stroke(path);
-    });
-  }
+  if(!atlas?.riverBody)return;
+  ctx.save();
+  ctx.fillStyle=strong?'#338fb3':'#2b81a3';
+  ctx.fill(atlas.riverBody);
+  ctx.strokeStyle='rgba(176, 232, 242, 0.34)';
+  ctx.lineWidth=Math.min(.12,1/scale);
+  ctx.lineJoin='round';
+  ctx.stroke(atlas.riverRim);
   ctx.restore();
 }
 function loadTerrainTexture(url){
