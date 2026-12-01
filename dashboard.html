@@ -1650,20 +1650,55 @@ function drawSatelliteTerritories(scale,owners){
   ctx.strokeStyle='#f8bb70';ctx.lineWidth=1.3/scale;ctx.setLineDash([4/scale,3/scale]);ctx.stroke(territoryCache.front);
   ctx.restore();
 }
+function countryBuildingSummary(cid){
+  if(!STATE?.buildings)return [];
+  const counts=new Map();
+  for(const [, ,building,owner] of STATE.buildings){
+    if(owner!==cid||building==='ROAD')continue;
+    counts.set(building,(counts.get(building)||0)+1);
+  }
+  return [...counts.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+}
 function drawSatelliteControlLabels(scale,owners,occupied=[]){
   const regions=satelliteTerritories(owners).slice().sort((a,b)=>Number(b.id===selectedCountry)-Number(a.id===selectedCountry)||b.count-a.count);
   const w=mapPanel.clientWidth,h=mapPanel.clientHeight;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
   for(const region of regions){
     const name=countryMeta(region.id)?.name||region.id,text=name+' · '+region.count+' 格';
-    ctx.font=`600 ${11/scale}px system-ui`;const width=ctx.measureText(text).width*scale+12;
+    const summary=countryBuildingSummary(region.id);
+    ctx.font=`600 ${11/scale}px system-ui`;const nameW=ctx.measureText(text).width*scale+12;
+    const iconPx=13,gapPx=5,itemWidths=summary.map(([,cnt])=>{
+      ctx.font=`600 ${9.5/scale}px system-ui`;
+      return iconPx+2+ctx.measureText(String(cnt)).width*scale;
+    });
+    const rowW=summary.length?10+itemWidths.reduce((s,v)=>s+v,0)+gapPx*(summary.length-1):0;
+    const width=Math.max(nameW,rowW),rowH=summary.length?19:0,totalH=22+(summary.length?rowH+2:0);
     const sx=baseOffX+panX+cx(region.anchor)*scale,sy=baseOffY+panY+cy(region.anchor)*scale;
-    const box={left:sx-width/2,right:sx+width/2,top:sy-35-scale,bottom:sy-13-scale};
+    const box={left:sx-width/2,right:sx+width/2,top:sy-35-scale,bottom:sy-35-scale+totalH};
     if(box.right<0||box.left>w||box.bottom<0||box.top>h||occupied.some(b=>box.left<b.right+5&&box.right>b.left-5&&box.top<b.bottom+4&&box.bottom>b.top-4))continue;
     occupied.push(box);
     const x=(box.left-baseOffX-panX)/scale,y=(box.top-baseOffY-panY)/scale;
-    ctx.fillStyle='rgba(9,24,32,.88)';ctx.fillRect(x,y,width/scale,22/scale);
-    ctx.fillStyle=countryColor(region.id);ctx.fillRect(x,y,3/scale,22/scale);
-    ctx.fillStyle='#f0e8d1';ctx.fillText(text,cx(region.anchor),(box.top+11-baseOffY-panY)/scale);
+    const nameX=(sx-nameW/2-baseOffX-panX)/scale;
+    ctx.fillStyle='rgba(9,24,32,.88)';ctx.fillRect(nameX,y,nameW/scale,22/scale);
+    ctx.fillStyle=countryColor(region.id);ctx.fillRect(nameX,y,3/scale,22/scale);
+    ctx.font=`600 ${11/scale}px system-ui`;ctx.fillStyle='#f0e8d1';
+    ctx.fillText(text,cx(region.anchor),(box.top+11-baseOffY-panY)/scale);
+    if(summary.length){
+      const barY=y+24/scale,barX=(sx-rowW/2-baseOffX-panX)/scale;
+      ctx.fillStyle='rgba(8,21,29,.84)';ctx.fillRect(barX,barY,rowW/scale,rowH/scale);
+      ctx.fillStyle=countryColor(region.id);ctx.fillRect(barX,barY,2/scale,rowH/scale);
+      let cursorPx=sx-rowW/2+6;
+      ctx.textAlign='left';ctx.font=`600 ${9.5/scale}px system-ui`;
+      for(let i=0;i<summary.length;i++){
+        const [bType,cnt]=summary[i],ix=(cursorPx-baseOffX-panX)/scale,iy=barY+3/scale,isz=iconPx/scale;
+        const img=ICONS[BUILD_ICON[bType]];
+        if(img?.complete&&img.naturalWidth){ctx.drawImage(img,ix,iy,isz,isz);}
+        else{ctx.beginPath();ctx.arc(ix+isz/2,iy+isz/2,isz*.36,0,Math.PI*2);ctx.fillStyle=BUILD_COLORS[bType]||'#d7ab60';ctx.fill();}
+        ctx.fillStyle='#e8dfca';
+        ctx.fillText(String(cnt),ix+isz+2/scale,barY+rowH/(2*scale));
+        cursorPx+=itemWidths[i]+gapPx;
+      }
+      ctx.textAlign='center';
+    }
   }
   ctx.restore();
 }
@@ -2715,23 +2750,22 @@ function drawCityBanner(city,cid,scale,occupied){
   ctx.restore();
 }
 function drawArmyToken(army,cid,scale){
-  const x=cx(army.tile),y=cy(army.tile),radius=Math.max(.39,6/scale);
+  const x=cx(army.tile),y=cy(army.tile)-.28,radius=Math.min(.24,Math.max(.15,4.2/scale));
   const unitId=army.units?.CANNON>0?'CANNON':army.units?.MUSKETEER>0?'MUSKETEER':null;
   const image=unitId?ICONS[UNIT_ICON[unitId]]:null;
   ctx.save();
-  ctx.beginPath();ctx.arc(x,y,radius+1.4/scale,0,Math.PI*2);
-  ctx.fillStyle='#0b1b24';ctx.fill();
-  ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);
-  ctx.fillStyle=countryColor(cid);ctx.fill();
-  ctx.strokeStyle=army.army_id===selectedArmy?'#fff0a7':'#d3a975';ctx.lineWidth=1.5/scale;ctx.stroke();
+  ctx.beginPath();ctx.arc(x,y,radius+1/scale,0,Math.PI*2);
+  ctx.fillStyle='rgba(7,20,27,.92)';ctx.fill();
+  ctx.strokeStyle=army.army_id===selectedArmy?'#fff0a7':(countryColor(cid)||'#d3a975');
+  ctx.lineWidth=Math.max(.04,1.6/scale);ctx.stroke();
   if(image?.complete&&image.naturalWidth){
-    ctx.drawImage(image,x-radius*.76,y-radius*.76,radius*1.52,radius*1.52);
+    ctx.drawImage(image,x-radius*.72,y-radius*.72,radius*1.44,radius*1.44);
   }else{
-    ctx.fillStyle='#091a24';ctx.font=`750 ${radius*1.12}px system-ui`;
-    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(army.strength),x,y,radius*1.68);
+    ctx.fillStyle='#f5ede0';ctx.font=`700 ${Math.max(.18,radius*1.05)}px system-ui`;
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(army.strength),x,y+.01,radius*1.5);
   }
   if(army.march){
-    ctx.textAlign='center';ctx.textBaseline='bottom';ctx.font=`600 ${Math.max(.32,10/scale)}px system-ui`;
+    ctx.textAlign='center';ctx.textBaseline='bottom';ctx.font=`600 ${Math.max(.26,9.5/scale)}px system-ui`;
     const label=`${army.march.days_left} 个月`;
     ctx.strokeStyle='#091a24';ctx.lineWidth=2/scale;ctx.strokeText(label,x,y-radius-2/scale);
     ctx.fillStyle='#f5ede0';ctx.fillText(label,x,y-radius-2/scale);
@@ -2812,16 +2846,6 @@ function render(force=false){
   drawOrderPreview(scale);
   drawPlannedRoad(scale);
   if(STATE&&mapMode!=='resources'){
-    for(const [col,row,building,cid] of STATE.buildings){
-      if(building==='ROAD')continue;
-      const p=[col,row],x=cx(p),y=cy(p),image=ICONS[BUILD_ICON[building]];
-      if(image&&image.complete&&image.naturalWidth){
-        ctx.drawImage(image,x-.58,y-.58,1.16,1.16);
-      }else{
-        ctx.beginPath();ctx.arc(x,y,.32,0,Math.PI*2);ctx.fillStyle=BUILD_COLORS[building]||'#ddd';ctx.fill();
-        ctx.strokeStyle='#07171e';ctx.lineWidth=.1;ctx.stroke();
-      }
-    }
     ctx.lineWidth=Math.max(.12,.11/scale);
     for(const [col,row,building,cid,remaining,progress] of STATE.projects){
       const p=[col,row],x=cx(p),y=cy(p),image=ICONS[BUILD_ICON[building]];
