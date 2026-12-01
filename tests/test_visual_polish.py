@@ -58,6 +58,8 @@ def test_dashboard_covers_all_buildings_policies_and_era_themes():
         "PRIORITIZE_PROJECT", "PAUSE_PROJECT", "RESUME_PROJECT", "CANCEL_PROJECT",
         "UPGRADE_ROAD", "/api/building_preview", "labor-box", "intent-card", "mem-tags",
         "empire_capacity",
+        "drawBeanPawn", "drawTradeWagon", "drawWarChariot", "drawArtilleryCrew",
+        "drawArmyFormation", "toggleLivingMap",
     ):
         assert marker in DASHBOARD, f"missing frontend UI wiring: {marker}"
 

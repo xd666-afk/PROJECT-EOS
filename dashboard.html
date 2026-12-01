@@ -957,6 +957,7 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
           <button data-layer="resources">资源</button>
           <button data-layer="routes">交通</button>
           <button id="fitWorldBtn">适应全图</button>
+          <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);padding:0 6px;cursor:pointer"><input type="checkbox" id="toggleLivingMap" checked> 人烟与车马</label>
           <span class="panel-toggle">
             <button class="on" id="toggleLeft">国家</button>
             <button class="on" id="toggleRight">详情</button>
@@ -1344,6 +1345,8 @@ let tileStrikes=null,tileStrikeKey='',tileStrikeTile='';
 let terrainImage=null,terrainReady=false,terrainUrl=null;
 let zoom=1,panX=0,panY=0,fitScale=1,baseOffX=0,baseOffY=0,drag=null,moved=false,renderKey='',eventKey='';
 let hoveredTile=null;
+let livingMapEnabled=localStorage.getItem('eos_living_map')!=='0';
+let livingMovers=[],livingMoverKey='',livingLastTs=0,livingPhase=0,livingRafId=0;
 const $=id=>document.getElementById(id);
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function tileKey(col,row){return col+','+row;}
@@ -2802,6 +2805,7 @@ function render(force=false){
       for(const army of c.armies||[])drawMarchRoute(army,cid,scale);
     }
   }
+  drawLivingMap(scale);
   for(const p of livePolities()){
     const c=p.capital,x=cx([c.col,c.row]),y=cy([c.col,c.row]),palace=ICONS.palace;
     if(palace&&palace.complete&&palace.naturalWidth){
@@ -3986,6 +3990,15 @@ for(const b of document.querySelectorAll('.map-tools [data-layer]'))b.onclick=()
   if(b.dataset.layer){$('mapLayerSummary').textContent='图层 · '+b.textContent;$('mapLayerMenu').open=false;}
 };
 $('fitWorldBtn').onclick=()=>{showWholeMap();$('mapLayerMenu').open=false;};
+if($('toggleLivingMap')){
+  $('toggleLivingMap').checked=livingMapEnabled;
+  $('toggleLivingMap').onchange=()=>{
+    livingMapEnabled=$('toggleLivingMap').checked;
+    localStorage.setItem('eos_living_map',livingMapEnabled?'1':'0');
+    render(true);
+  };
+}
+if(!livingRafId)livingRafId=requestAnimationFrame(tickLivingMap);
 $('pauseBtn').onclick=()=>control(STATE?.paused?'resume':'pause');
 $('stepBtn').onclick=()=>control('step_month');
 for(const b of document.querySelectorAll('.speed'))b.onclick=()=>control('speed',Number(b.dataset.speed));
@@ -6402,6 +6415,240 @@ function drawPlannedRoad(scale){
   path.forEach((p,i)=>{if(i)ctx.lineTo(cx(p),cy(p));else ctx.moveTo(cx(p),cy(p));});ctx.stroke();ctx.setLineDash([]);
   for(const p of [path[0],path[path.length-1]]){ctx.beginPath();ctx.arc(cx(p),cy(p),.5,0,Math.PI*2);ctx.stroke();}
   ctx.restore();
+}
+function drawBeanPawn(opts){
+  const x=opts.x||0,y=opts.y||0,sz=opts.size||.22,facing=opts.facing>=0?1:-1;
+  const bob=opts.bob||0,bodyColor=opts.bodyColor||'#e7b45f',hair=opts.hairColor||'#161a1f';
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.fillStyle='rgba(0,0,0,.28)';
+  ctx.beginPath();ctx.ellipse(0,sz*.92,sz*.56,sz*.2,0,0,Math.PI*2);ctx.fill();
+  ctx.translate(0,-bob*sz*.22);
+  ctx.scale(facing,1);
+  const lw=Math.max(.015,sz*.11);
+  ctx.lineWidth=lw;ctx.strokeStyle='#10161a';ctx.lineJoin='round';ctx.lineCap='round';
+  ctx.fillStyle=bodyColor;
+  ctx.beginPath();
+  ctx.moveTo(-sz*.46,sz*.82);
+  ctx.quadraticCurveTo(-sz*.48,sz*.14,-sz*.28,-sz*.04);
+  ctx.lineTo(sz*.28,-sz*.04);
+  ctx.quadraticCurveTo(sz*.48,sz*.14,sz*.46,sz*.82);
+  ctx.quadraticCurveTo(0,sz*.94,-sz*.46,sz*.82);
+  ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle='#fbf6ec';
+  ctx.beginPath();ctx.arc(0,-sz*.34,sz*.37,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.fillStyle=hair;
+  ctx.beginPath();
+  ctx.arc(0,-sz*.34,sz*.35,Math.PI*.78,Math.PI*1.86);
+  ctx.quadraticCurveTo(-sz*.06,-sz*.48,-sz*.28,-sz*.24);
+  ctx.closePath();ctx.fill();
+  if(opts.helmet==='bronze'||opts.helmet==='morion'){
+    ctx.fillStyle=opts.helmet==='morion'?'#b9c4ce':'#d4a54f';
+    ctx.beginPath();ctx.ellipse(0,-sz*.6,sz*.38,sz*.16,0,Math.PI,Math.PI*2);ctx.fill();ctx.stroke();
+  }
+  ctx.fillStyle='#10161a';
+  ctx.fillRect(sz*.08,-sz*.43,sz*.07,sz*.19);
+  ctx.fillRect(sz*.21,-sz*.43,sz*.07,sz*.19);
+  if(opts.prop==='bundle'){
+    ctx.fillStyle='#caa46a';ctx.beginPath();ctx.arc(-sz*.38,sz*.25,sz*.18,0,Math.PI*2);ctx.fill();ctx.stroke();
+  }else if(opts.prop==='spear_shield'){
+    ctx.strokeStyle='#c9ccd1';ctx.lineWidth=lw*.9;
+    ctx.beginPath();ctx.moveTo(sz*.34,sz*.65);ctx.lineTo(sz*.56,-sz*.72);ctx.stroke();
+    ctx.fillStyle=bodyColor;ctx.strokeStyle='#10161a';
+    ctx.beginPath();ctx.ellipse(sz*.32,sz*.34,sz*.18,sz*.28,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+  }else if(opts.prop==='bow'){
+    ctx.strokeStyle='#a8723a';ctx.lineWidth=lw*.95;
+    ctx.beginPath();ctx.arc(sz*.26,sz*.26,sz*.34,-Math.PI*.42,Math.PI*.42);ctx.stroke();
+  }else if(opts.prop==='musket'){
+    ctx.strokeStyle='#6e4726';ctx.lineWidth=lw*1.1;
+    ctx.beginPath();ctx.moveTo(sz*.12,sz*.36);ctx.lineTo(sz*.78,-sz*.05);ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawTradeWagon(opts){
+  const x=opts.x||0,y=opts.y||0,sz=opts.size||.24,facing=opts.facing>=0?1:-1;
+  const bob=opts.bob||0,color=opts.color||'#d6aa5d',isRail=!!opts.isRail;
+  ctx.save();ctx.translate(x,y);
+  ctx.fillStyle='rgba(0,0,0,.28)';
+  ctx.beginPath();ctx.ellipse(0,sz*.9,sz*1.05,sz*.24,0,0,Math.PI*2);ctx.fill();
+  ctx.translate(0,-bob*sz*.12);ctx.scale(facing,1);
+  const lw=Math.max(.015,sz*.1);ctx.lineWidth=lw;ctx.strokeStyle='#10161a';
+  if(isRail){
+    ctx.fillStyle='#343c44';ctx.fillRect(-sz*.85,sz*.08,sz*1.35,sz*.56);ctx.strokeRect(-sz*.85,sz*.08,sz*1.35,sz*.56);
+    ctx.fillStyle=color;ctx.fillRect(-sz*.85,-sz*.28,sz*.55,sz*.38);ctx.strokeRect(-sz*.85,-sz*.28,sz*.55,sz*.38);
+    ctx.fillStyle='#1b2024';ctx.fillRect(sz*.15,-sz*.28,sz*.18,sz*.36);
+    ctx.fillStyle='rgba(235,240,245,.55)';ctx.beginPath();ctx.arc(sz*.24-bob*sz*.15,-sz*.48-bob*sz*.2,sz*.14,0,Math.PI*2);ctx.fill();
+    for(const wx of [-sz*.55,sz*.2]){ctx.fillStyle='#8c98a4';ctx.beginPath();ctx.arc(wx,sz*.7,sz*.2,0,Math.PI*2);ctx.fill();ctx.stroke();}
+  }else{
+    ctx.fillStyle='#7c5234';
+    ctx.beginPath();ctx.ellipse(sz*.72,sz*.42,sz*.36,sz*.2,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.arc(sz*1.02,sz*.14,sz*.16,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#8c5d36';ctx.fillRect(-sz*.75,sz*.26,sz*1.05,sz*.36);ctx.strokeRect(-sz*.75,sz*.26,sz*1.05,sz*.36);
+    ctx.fillStyle='#f2e8d4';
+    ctx.beginPath();ctx.arc(-sz*.22,sz*.26,sz*.52,Math.PI,Math.PI*2);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle=color;ctx.fillRect(-sz*.62,sz*.12,sz*.8,sz*.12);
+    ctx.fillStyle='#633f22';ctx.beginPath();ctx.arc(-sz*.22,sz*.68,sz*.24,0,Math.PI*2);ctx.fill();ctx.stroke();
+    drawBeanPawn({x:sz*.22,y:-sz*.08,size:sz*.56,facing:1,bob:bob*.4,bodyColor:color});
+  }
+  ctx.restore();
+}
+function drawWarChariot(opts){
+  const x=opts.x||0,y=opts.y||0,sz=opts.size||.24,facing=opts.facing>=0?1:-1;
+  const bob=opts.bob||0,color=opts.color||'#d6aa5d';
+  ctx.save();ctx.translate(x,y);
+  ctx.fillStyle='rgba(0,0,0,.3)';
+  ctx.beginPath();ctx.ellipse(0,sz*.9,sz*.95,sz*.22,0,0,Math.PI*2);ctx.fill();
+  ctx.translate(0,-bob*sz*.16);ctx.scale(facing,1);
+  const lw=Math.max(.015,sz*.1);ctx.lineWidth=lw;ctx.strokeStyle='#10161a';
+  ctx.fillStyle='#633e24';
+  ctx.beginPath();ctx.ellipse(sz*.65,sz*.42,sz*.36,sz*.19,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.beginPath();ctx.arc(sz*.96,sz*.12,sz*.15,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#c49442';
+  ctx.beginPath();ctx.moveTo(-sz*.68,sz*.62);ctx.lineTo(-sz*.68,sz*.04);ctx.quadraticCurveTo(-sz*.15,sz*.02,sz*.08,sz*.62);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle='#8c5c2e';ctx.beginPath();ctx.arc(-sz*.34,sz*.68,sz*.24,0,Math.PI*2);ctx.fill();ctx.stroke();
+  drawBeanPawn({x:-sz*.3,y:-sz*.1,size:sz*.62,facing:1,bob:bob*.5,bodyColor:color,helmet:'bronze',prop:'spear_shield'});
+  ctx.restore();
+}
+function drawArtilleryCrew(opts){
+  const x=opts.x||0,y=opts.y||0,sz=opts.size||.24,facing=opts.facing>=0?1:-1;
+  const bob=opts.bob||0,color=opts.color||'#d6aa5d';
+  ctx.save();ctx.translate(x,y);
+  ctx.fillStyle='rgba(0,0,0,.3)';
+  ctx.beginPath();ctx.ellipse(0,sz*.9,sz*.9,sz*.22,0,0,Math.PI*2);ctx.fill();
+  ctx.translate(0,-bob*sz*.1);ctx.scale(facing,1);
+  const lw=Math.max(.015,sz*.1);ctx.lineWidth=lw;ctx.strokeStyle='#10161a';
+  ctx.fillStyle='#5c646d';
+  ctx.beginPath();ctx.moveTo(-sz*.42,sz*.36);ctx.lineTo(sz*.78,sz*.08);ctx.lineTo(sz*.82,sz*.28);ctx.lineTo(-sz*.36,sz*.54);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle='#784c28';ctx.beginPath();ctx.arc(sz*.14,sz*.64,sz*.25,0,Math.PI*2);ctx.fill();ctx.stroke();
+  drawBeanPawn({x:-sz*.52,y:sz*.04,size:sz*.62,facing:1,bob:bob,bodyColor:color,helmet:'morion'});
+  ctx.restore();
+}
+function drawArmyFormation(army,cid,x,y,facing,phase,sz){
+  const units=army.units||{},color=countryColor(cid)||'#d6aa5d';
+  const bob=Math.abs(Math.sin(phase));
+  if((units.CANNON||0)>0||(units.SIEGE||0)>0){
+    drawArtilleryCrew({x:x-.1,y:y+.04,size:sz*1.05,facing,bob,color});
+    drawBeanPawn({x:x+.22,y:y-.06,size:sz*.82,facing,bob:Math.abs(Math.sin(phase+1.2)),bodyColor:color,helmet:'morion',prop:'spear_shield'});
+  }else if((units.CHARIOT||0)>0||(units.CAVALRY||0)>0){
+    drawWarChariot({x:x-.05,y:y+.04,size:sz*1.02,facing,bob,color});
+    drawBeanPawn({x:x+.24,y:y-.05,size:sz*.78,facing,bob:Math.abs(Math.sin(phase+1.4)),bodyColor:color,helmet:'bronze',prop:'spear_shield'});
+  }else if((units.MUSKETEER||0)>0){
+    for(const [idx,ox,oy] of [[0,-.18,.08],[1,.16,.06],[2,0,-.08]]){
+      drawBeanPawn({x:x+ox,y:y+oy,size:sz*.84,facing,bob:Math.abs(Math.sin(phase+idx)),bodyColor:color,helmet:'morion',prop:'musket'});
+    }
+  }else{
+    const prop=(units.ARCHER||0)>(units.HEAVY_INFANTRY||0)+(units.MILITIA||0)?'bow':'spear_shield';
+    const helmet=(units.HEAVY_INFANTRY||0)>0?'bronze':'none';
+    for(const [idx,ox,oy] of [[0,-.16,.08],[1,.16,.06],[2,0,-.08]]){
+      drawBeanPawn({x:x+ox,y:y+oy,size:sz*.82,facing,bob:Math.abs(Math.sin(phase+idx)),bodyColor:color,helmet,prop});
+    }
+  }
+}
+function syncLivingMovers(){
+  if(!STATE||!WORLD){livingMovers=[];livingMoverKey='';return;}
+  const key=[STATE.day,Object.keys(STATE.countries).length,STATE.buildings.length,(STATE.roads||[]).length].join('|');
+  if(key===livingMoverKey)return;
+  livingMoverKey=key;
+  const movers=[],MAX_AMBIENT=90;
+  for(const [cid,c] of Object.entries(STATE.countries)){
+    const color=countryColor(cid)||'#d6aa5d';
+    const ownBuilt=STATE.buildings.filter(b=>b[3]===cid&&b[2]!=='ROAD').map(b=>[b[0],b[1]]);
+    for(const city of c.cities||[]){
+      if(movers.length>=MAX_AMBIENT)break;
+      const popFactor=city.siege?1:Math.max(1,Math.min(4,Math.floor((city.population||2000)/6000)+1));
+      const targets=ownBuilt.filter(p=>hexDistance(p,city.center)<=6);
+      if(!targets.length){
+        for(const t of city.tiles||[]){
+          if(t[0]!==city.center[0]||t[1]!==city.center[1])targets.push(t);
+        }
+      }
+      if(!targets.length)continue;
+      for(let i=0;i<popFactor&&movers.length<MAX_AMBIENT;i++){
+        const dest=targets[(i*3+city.center[0]+city.center[1])%targets.length];
+        movers.push({
+          kind:'civilian',cid,color,from:city.center,to:dest,
+          t:((i*0.37+city.center[0]*0.13)%1),speed:0.14+((i+city.center[1])%4)*0.03,
+          dir:1,prop:i%3===0?'bundle':'none',seed:i+city.center[0]*7+city.center[1]*13,
+        });
+      }
+    }
+    const roadLvls=c.road_levels||{};
+    for(const city of c.cities||[]){
+      for(const route of city.logistics_routes||[]){
+        if(movers.length>=MAX_AMBIENT)break;
+        const path=route.path||[];
+        if(path.length>=2){
+          const hasRail=path.some(p=>Number(roadLvls[p[0]+','+p[1]]||1)>=3);
+          movers.push({kind:'wagon',cid,color,path,isRail:hasRail,t:((city.center[0]*0.19)%1),speed:hasRail?0.24:0.12,dir:1,seed:city.center[0]+path.length});
+        }
+      }
+    }
+    for(const pact of c.diplomacy?.active_pacts||[]){
+      if(movers.length>=MAX_AMBIENT)break;
+      if(pact.pact!=='TRADE'||pact.status!=='ACTIVE'||pact.sender!==cid)continue;
+      const partner=STATE.countries[pact.target];
+      if(!partner||!c.cities?.length||!partner.cities?.length)continue;
+      const start=c.cities[0].center,end=partner.cities[0].center;
+      const path=shortestLandPath(start,end);
+      if(path&&path.length>=2)movers.push({kind:'wagon',cid,color,path,isRail:false,t:0.15,speed:0.09,dir:1,seed:start[0]+end[1]});
+    }
+  }
+  livingMovers=movers;
+}
+function interpolateRoute(pts,t){
+  const clamped=Math.max(0,Math.min(1,t));
+  const scaled=clamped*(pts.length-1);
+  const idx=Math.min(pts.length-2,Math.floor(scaled));
+  const frac=scaled-idx;
+  const ax=cx(pts[idx]),ay=cy(pts[idx]),bx=cx(pts[idx+1]),by=cy(pts[idx+1]);
+  return {x:ax+(bx-ax)*frac,y:ay+(by-ay)*frac,facing:(bx-ax)>=0?1:-1};
+}
+function drawLivingMap(scale){
+  if(!livingMapEnabled||!STATE||!WORLD||mapMode==='resources')return;
+  syncLivingMovers();
+  const sz=Math.max(.14,Math.min(.26,3.4/Math.max(scale,6)));
+  if(scale>=9){
+    for(const m of livingMovers){
+      if(m.kind!=='civilian')continue;
+      const pos=interpolateRoute([m.from,m.to],m.t);
+      const bob=STATE.paused?0:Math.abs(Math.sin(livingPhase*6.5+m.seed));
+      drawBeanPawn({x:pos.x,y:pos.y,size:sz*.85,facing:m.dir>=0?pos.facing:-pos.facing,bob,bodyColor:m.color,prop:m.prop});
+    }
+  }
+  for(const m of livingMovers){
+    if(m.kind!=='wagon')continue;
+    const pos=interpolateRoute(m.path,m.t);
+    const bob=STATE.paused?0:Math.abs(Math.sin(livingPhase*5.0+m.seed));
+    drawTradeWagon({x:pos.x,y:pos.y,size:sz*1.05,facing:m.dir>=0?pos.facing:-pos.facing,bob,color:m.color,isRail:m.isRail});
+  }
+  for(const [cid,c] of Object.entries(STATE.countries)){
+    for(const army of c.armies||[]){
+      if(!army.tile||army.strength<=0)continue;
+      if(army.march&&army.march.route&&army.march.route.length>=2){
+        const frac=Math.max(0,Math.min(1,1-(Number(army.march.remaining)||0)/Math.max(Number(army.march.cost)||1,0.001)));
+        const pos=interpolateRoute(army.march.route,frac);
+        drawArmyFormation(army,cid,pos.x,pos.y-.22,pos.facing,STATE.paused?0:livingPhase*6.0,sz);
+      }else if(scale>=11){
+        drawArmyFormation(army,cid,cx(army.tile),cy(army.tile)+.32,1,STATE.paused?0:livingPhase*2.0,sz*.82);
+      }
+    }
+  }
+}
+function tickLivingMap(ts){
+  if(!livingLastTs)livingLastTs=ts;
+  const dt=Math.min(0.08,(ts-livingLastTs)/1000);
+  livingLastTs=ts;
+  if(gameLoaded&&livingMapEnabled&&STATE&&!STATE.paused){
+    const speedMult=Math.max(.5,Math.min(3.5,Math.sqrt(Number(STATE.speed)||1)));
+    livingPhase+=dt*speedMult;
+    for(const m of livingMovers){
+      m.t+=m.dir*m.speed*dt*speedMult;
+      if(m.t>=1){m.t=1;m.dir=-1;}
+      else if(m.t<=0){m.t=0;m.dir=1;}
+    }
+    render(true);
+  }
+  livingRafId=requestAnimationFrame(tickLivingMap);
 }
 const RESEARCH_BRANCHES={food:['农业民生','#92b77d'],industry:['生产工业','#ce9676'],statecraft:['治理商贸','#91a9d0'],transport:['交通工程','#d8b96e'],science:['科学方法','#a898d0']};
 function renderTechTree(){
