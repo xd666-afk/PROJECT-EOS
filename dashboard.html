@@ -601,11 +601,11 @@ body.right-panel-open .notice-stack{right:354px}
 .ai-advanced summary{cursor:pointer;color:var(--muted);font-size:10px;margin-bottom:6px}
 .ai-advanced summary:hover{color:var(--ink)}
 .diary-bubbles{position:absolute;inset:0;pointer-events:none;z-index:6}
-.diary-bubble{position:absolute;transform:translate(-50%,-100%);max-width:240px;min-width:188px;
-  padding:9px 11px 8px;border:1px solid var(--c);border-left:3px solid var(--c);border-radius:12px;
-  background:linear-gradient(160deg,#102832f5,#091b22f5);box-shadow:0 8px 24px #02080c99;
-  pointer-events:auto;cursor:pointer;opacity:0;transition:opacity .35s,transform .22s,max-width .2s;
-  backdrop-filter:blur(6px)}
+.diary-bubble{position:absolute;transform:translate(-50%,-100%);max-width:190px;min-width:0;
+  padding:5px 24px 5px 8px;border:1px solid var(--c);border-left:3px solid var(--c);border-radius:9px;
+  background:linear-gradient(160deg,#102832d4,#091b22d4);box-shadow:0 6px 18px #02080c77;
+  pointer-events:auto;cursor:pointer;opacity:0;transition:opacity .3s,transform .2s,max-width .2s;
+  backdrop-filter:blur(5px)}
 .diary-bubble.show{opacity:1}
 .diary-bubble::after{content:"";position:absolute;left:calc(50% + var(--tail,0px));bottom:-6px;width:10px;height:10px;
   background:#0b1f27;border-right:1px solid var(--c);border-bottom:1px solid var(--c);transform:translateX(-50%) rotate(45deg)}
@@ -614,14 +614,14 @@ body.right-panel-open .notice-stack{right:354px}
 .diary-bubble.highlight{animation:diaryPulse 1.5s ease-in-out infinite}
 .diary-bubble.fading{opacity:0;transform:translate(-50%,-100%) translateY(-8px)}
 .diary-bubble.below.fading{transform:translate(-50%,0) translateY(8px)}
-.diary-bubble.expanded{max-width:360px;width:360px;max-height:calc(100vh - 140px);overflow:auto;z-index:9;cursor:default;border-left-width:4px}
+.diary-bubble.expanded{max-width:340px;width:340px;padding:9px 11px 8px;max-height:calc(100vh - 140px);overflow:auto;z-index:9;cursor:default;border-left-width:4px;background:linear-gradient(160deg,#102832f5,#091b22f5)}
 .diary-bubble.expanded::after{display:none}
 .diary-bubble:not(.expanded):hover{border-color:var(--c);box-shadow:0 10px 30px #02080ccc,0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}
-.db-head{display:flex;gap:7px;align-items:center;padding-right:14px}
-.db-mood{font-size:8px;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 55%,transparent);border-radius:20px;padding:1px 6px;white-space:nowrap}
-.db-head b{font-size:10.5px;line-height:1.3;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.db-quote{margin:6px 0 4px;font-size:10px;line-height:1.55;color:#b9cdd2;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.db-hint{font-size:8px;color:var(--faint)}
+.db-head{display:flex;gap:6px;align-items:center}
+.db-mood{font-size:8px;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 55%,transparent);border-radius:20px;padding:1px 5px;white-space:nowrap}
+.db-head b{font-size:10px;line-height:1.3;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.db-quote{display:none}
+.db-hint{display:none}
 .db-full{display:none}
 .expanded .db-full{display:block}
 .expanded .db-quote,.expanded .db-hint{display:none}
@@ -4177,7 +4177,7 @@ function renderDiary(data){
     </article>`;
   }).join('');
 }
-const DIARY_HIGHLIGHT_MS=2200,DIARY_HOLD_MS=5200,DIARY_FADE_MS=900,DIARY_LEAVE_MS=1200,DIARY_MAX_BUBBLES=2;
+const DIARY_HIGHLIGHT_MS=1600,DIARY_HOLD_MS=3400,DIARY_FADE_MS=700,DIARY_LEAVE_MS=900,DIARY_MAX_BUBBLES=2;
 const diaryBubbles=new Map();
 let diaryQueue=[],diarySeen=new Set(),diaryInitialized=false;
 function diaryEventKey(event){return String(event.sequence??`${event.country_id}:${event.day}:${event.title||''}`);}
@@ -4286,7 +4286,7 @@ function positionDiaryBubbles(){
     const x=Math.max(margin,Math.min(w-margin,anchorX));
     const y=Math.max(55,Math.min(h-55,anchorY));
     bubble.el.style.left=x+'px';
-    bubble.el.style.top=(below?y+18:y-18)+'px';
+    bubble.el.style.top=(below?y+28:y-46)+'px';
     bubble.el.classList.toggle('below',below);
     bubble.el.style.setProperty('--tail',Math.max(-65,Math.min(65,anchorX-x))+'px');
   }
@@ -6662,13 +6662,13 @@ function syncLivingMovers(){
   const key=[STATE.day,Object.keys(STATE.countries).length,STATE.buildings.length,(STATE.roads||[]).length].join('|');
   if(key===livingMoverKey)return;
   livingMoverKey=key;
-  const movers=[],MAX_AMBIENT=90;
+  const movers=[],MAX_AMBIENT=24;
   for(const [cid,c] of Object.entries(STATE.countries)){
     const color=countryColor(cid)||'#d6aa5d';
     const ownBuilt=STATE.buildings.filter(b=>b[3]===cid&&b[2]!=='ROAD').map(b=>[b[0],b[1]]);
     for(const city of c.cities||[]){
       if(movers.length>=MAX_AMBIENT)break;
-      const popFactor=city.siege?1:Math.max(1,Math.min(4,Math.floor((city.population||2000)/6000)+1));
+      const popFactor=city.siege?1:(Number(city.population||0)>=15000?2:1);
       const targets=ownBuilt.filter(p=>hexDistance(p,city.center)<=6);
       if(!targets.length){
         for(const t of city.tiles||[]){
@@ -6680,7 +6680,7 @@ function syncLivingMovers(){
         const dest=targets[(i*3+city.center[0]+city.center[1])%targets.length];
         movers.push({
           kind:'civilian',cid,color,from:city.center,to:dest,
-          t:((i*0.37+city.center[0]*0.13)%1),speed:0.14+((i+city.center[1])%4)*0.03,
+          t:((i*0.37+city.center[0]*0.13)%1),speed:0.045+((i+city.center[1])%3)*0.01,
           dir:1,prop:i%3===0?'bundle':'none',seed:i+city.center[0]*7+city.center[1]*13,
         });
       }
@@ -6692,7 +6692,7 @@ function syncLivingMovers(){
         const path=route.path||[];
         if(path.length>=2){
           const hasRail=path.some(p=>Number(roadLvls[p[0]+','+p[1]]||1)>=3);
-          movers.push({kind:'wagon',cid,color,path,isRail:hasRail,t:((city.center[0]*0.19)%1),speed:hasRail?0.24:0.12,dir:1,seed:city.center[0]+path.length});
+          movers.push({kind:'wagon',cid,color,path,isRail:hasRail,t:((city.center[0]*0.19)%1),speed:hasRail?0.075:0.05,dir:1,seed:city.center[0]+path.length});
         }
       }
     }
@@ -6703,7 +6703,7 @@ function syncLivingMovers(){
       if(!partner||!c.cities?.length||!partner.cities?.length)continue;
       const start=c.cities[0].center,end=partner.cities[0].center;
       const path=shortestLandPath(start,end);
-      if(path&&path.length>=2)movers.push({kind:'wagon',cid,color,path,isRail:false,t:0.15,speed:0.09,dir:1,seed:start[0]+end[1]});
+      if(path&&path.length>=2)movers.push({kind:'wagon',cid,color,path,isRail:false,t:0.15,speed:0.05,dir:1,seed:start[0]+end[1]});
     }
   }
   livingMovers=movers;
