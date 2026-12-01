@@ -20,6 +20,7 @@ from core.content import (
     validate_content,
 )
 from core.movement import march_days
+from core.flags import generate_flag, validate_flag
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_WORLD = BASE_DIR / "output" / "world_2000BCE.json"
@@ -829,6 +830,7 @@ class CountryState:
     levies: list[dict[str, Any]] = field(default_factory=list)
     cities: list[CityState] = field(default_factory=list)
     personality: str = "neutral"
+    flag: dict[str, Any] | None = None
 
     @property
     def army_strength(self) -> int:
@@ -909,6 +911,7 @@ class CountryState:
             "levies": [dict(levy) for levy in self.levies],
             "cities": [city.to_dict() for city in self.cities],
             "personality": self.personality,
+            **({"flag": deepcopy(self.flag)} if self.flag is not None else {}),
         }
 
     @classmethod
@@ -950,6 +953,7 @@ class CountryState:
             levies=[dict(levy) for levy in data.get("levies", [])],
             cities=[CityState.from_dict(city) for city in data.get("cities", [])],
             personality=str(data.get("personality", "neutral")),
+            flag=validate_flag(data["flag"]) if data.get("flag") is not None else None,
         )
         from core.technology import initialize
         initialize(restored, config)
@@ -1028,6 +1032,8 @@ class GameState:
             state.countries[country_id] = CountryState(
                 country_id=country_id,
                 name=polity["name"],
+                flag=(validate_flag(polity["flag"]) if polity.get("flag") is not None else
+                      generate_flag(seed, country_id, polity.get("color"), polity.get("type"))),
                 cities=[CityState(
                     city_id=f"{country_id}-C1",
                     name=f"{polity['name']}都城",
@@ -1351,6 +1357,7 @@ class GameState:
             "countries": {
                 country_id: {
                     "population": country.population,
+                    "flag": deepcopy(country.flag) if country.flag is not None else generate_flag(self.seed, country_id),
                     "food": round(country.food, 4),
                     "treasury": round(country.treasury, 4),
                     "tax_rate": country.tax_rate,
@@ -1450,11 +1457,14 @@ class GameState:
         }
 
     def fingerprint(self) -> str:
+        countries = {key: value.to_dict() for key, value in self.countries.items()}
+        for country in countries.values():
+            country.pop("flag", None)
         dynamic = {
             "day_index": self.day_index,
             "time_unit": self.time_unit,
             "monthly_ledger": self.monthly_ledger,
-            "countries": {key: value.to_dict() for key, value in self.countries.items()},
+            "countries": countries,
             "eliminated": self.eliminated,
             "trades": self.trades,
             "relations": self.relations,

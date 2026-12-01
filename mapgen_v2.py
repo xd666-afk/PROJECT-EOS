@@ -660,6 +660,7 @@ def _generate_candidate(seed: int, countries: list[dict[str, Any]]) -> dict[str,
         x0, y0 = capital
         polities.append({
             "id": ids[index], "name": country["name"], "type": country["archetype"],
+            "flag": mapgen.polity_flag(country, seed, ids[index]),
             "color": country["color"], "government": mapgen.ARCHETYPES[country["archetype"]],
             "description": f"{mapgen.ARCHETYPES[country['archetype']]}风格的自定义国家",
             "population": country["population"],

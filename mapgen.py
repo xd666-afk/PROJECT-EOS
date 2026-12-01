@@ -10,6 +10,7 @@ from typing import Any
 
 import numpy as np
 
+from core.flags import generate_flag, validate_flag
 import worldgen
 from worldgen import (
     CELL_AREA_KM2, H, W, demo_weather_hazards, gen_base, gen_climate,
@@ -69,11 +70,20 @@ def normalize_countries(countries: list[dict[str, Any]] | None) -> list[dict[str
         if not 8000 <= population <= 60000:
             raise ValueError("starting population must be between 8000 and 60000")
         seen_colors.add(color.lower())
-        normalized.append({
+        country = {
             "name": name, "color": color.lower(), "archetype": archetype,
             "population": population,
-        })
+        }
+        if source.get("flag") is not None:
+            country["flag"] = validate_flag(source["flag"])
+        normalized.append(country)
     return normalized
+
+
+def polity_flag(country: dict[str, Any], seed: int, country_id: str) -> dict[str, Any]:
+    if country.get("flag") is not None:
+        return validate_flag(country["flag"])
+    return generate_flag(seed, country_id, country["color"], country["archetype"])
 
 
 def _archetype_specs(land, elev, biome, p, tmean, river, basin, slope, dist_ocean, hazards, lat):
@@ -220,6 +230,7 @@ def _generate_candidate(seed: int, countries: list[dict[str, Any]]) -> dict[str,
         x0, y0 = capital
         polities.append({
             "id": ids[index], "name": country["name"], "type": country["archetype"],
+            "flag": polity_flag(country, seed, ids[index]),
             "color": country["color"], "government": ARCHETYPES[country["archetype"]],
             "description": f"{ARCHETYPES[country['archetype']]}风格的自定义国家",
             "population": country["population"],
