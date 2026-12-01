@@ -224,18 +224,6 @@ class LiveSession:
                     self.simulation.step_months(1)
                     self._emit_ruler_messages()
                     day = self.simulation.state.day_index
-                    if not self.simulation.state.victory_announced():
-                        victory = self.simulation.state.victory_status()
-                        if victory["winner"]:
-                            self.simulation.state.record(
-                                "victory",
-                                country_id=victory["winner"],
-                                condition=victory["condition"],
-                                label=victory["label"],
-                            )
-                            self.paused = True
-                            self.finished = True
-                            should_save = True
                     if day >= self.maximum_day:
                         self.maximum_day = monthly.after_months(self.maximum_day, 12)
                         should_save = True

@@ -3940,7 +3940,6 @@ async function poll(force=false){
     if(force===true){
       lastStateKey='';renderTop();renderCountries();renderRight();render(true);
       if(!$('techModal').hidden)renderTechTree();
-      if(STATE.finished&&!endShown)showEndScreen();
     }else renderIfChanged();
     return STATE;
   }catch(e){setOffline(true);}
@@ -3955,7 +3954,6 @@ function renderIfChanged(){
   const editingRight=active&&['SELECT','INPUT'].includes(active.tagName)&&active.closest('.right');
   renderTop();renderCountries();if(!editingRight)renderRight();updateMapLegend();render();
   if(!$('techModal').hidden)renderTechTree();
-  if(STATE?.finished&&STATE?.victory?.winner&&!endShown)showEndScreen();
 }
 function showEndScreen(){
   if(!STATE||endShown)return;endShown=true;

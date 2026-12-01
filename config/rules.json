@@ -816,7 +816,7 @@
     "daily_budget": 3.0,
     "road_cost": 0.35,
     "hostile_cost": 1.25,
-    "maximum_order_cost": 60.0,
+    "maximum_order_cost": 26.0,
     "biome_cost": {
       "grassland": 1.0,
       "steppe": 1.0,
