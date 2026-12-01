@@ -1509,19 +1509,35 @@ function showToast(text,bad=false){
   const el=$('toast');el.textContent=text;el.className='toast show'+(bad?' bad':'');
   clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>el.className='toast',3200);
 }
+function minMapZoom(){
+  if(!WORLD||!fitScale)return .35;
+  const w=mapPanel.clientWidth,h=mapPanel.clientHeight;
+  const whole=Math.min((w-26)/(Math.sqrt(3)*(WORLD.metadata.grid_width+.5)*fitScale),(h-72)/((1.5*WORLD.metadata.grid_height+1)*fitScale));
+  return Math.max(.2,Math.min(.7,whole*.92));
+}
+function mapBaseMetrics(){
+  const w=mapPanel.clientWidth,h=mapPanel.clientHeight;
+  const refWidth=72,refHeight=54;
+  const bw=Math.sqrt(3)*(refWidth+1),bh=1.5*(refHeight+1);
+  fitScale=Math.min((w-50)/bw,(h-66)/bh);
+  baseOffX=(w-bw*fitScale)/2+Math.sqrt(3)*fitScale*.5;
+  baseOffY=(h-bh*fitScale)/2+1.5*fitScale;
+  return {w,h};
+}
 function resize(){
   const dpr=Math.min(window.devicePixelRatio||1,2),w=mapPanel.clientWidth,h=mapPanel.clientHeight;
   canvas.width=Math.max(1,Math.floor(w*dpr));canvas.height=Math.max(1,Math.floor(h*dpr));
   canvas.style.width=w+'px';canvas.style.height=h+'px';ctx.setTransform(dpr,0,0,dpr,0,0);
   if(!$('painterScreen').hidden){painterFit();renderPainter();return;}
-  if(WORLD)fitMap();else render();
+  if(WORLD){
+    if(fitScale===1&&zoom===1&&panX===0&&panY===0)fitMap();
+    else{mapBaseMetrics();zoom=Math.max(minMapZoom(),Math.min(8,zoom));constrainMapView();render(true);}
+  }else render();
 }
 function fitMap(){
-  const w=mapPanel.clientWidth,h=mapPanel.clientHeight;
+  const {w,h}=mapBaseMetrics();
+  zoom=1;panX=0;panY=0;
   const refWidth=72,refHeight=54;
-  const bw=Math.sqrt(3)*(refWidth+1),bh=1.5*(refHeight+1);
-  fitScale=Math.min((w-50)/bw,(h-66)/bh);baseOffX=(w-bw*fitScale)/2+Math.sqrt(3)*fitScale*.5;
-  baseOffY=(h-bh*fitScale)/2+1.5*fitScale;zoom=1;panX=0;panY=0;
   if(WORLD&&(WORLD.metadata.grid_width>refWidth||WORLD.metadata.grid_height>refHeight)){
     const polity=WORLD.polities?.find(item=>item.id===selectedCountry)||WORLD.polities?.[0];
     const capital=polity?.capital;
@@ -2728,7 +2744,7 @@ function render(force=false){
   const hexFill=WORLD.metadata?.terrain_mode==='hex_fill';
   const vx0=(-(baseOffX+panX))/scale,vx1=(w-(baseOffX+panX))/scale;
   const vy0=(-(baseOffY+panY))/scale,vy1=(h-(baseOffY+panY))/scale;
-  const firstRow=Math.max(0,Math.ceil((vy0-1.2)/1.5)),lastRow=Math.min(atlas.rows.length-1,Math.floor((vy1+1.2)/1.5));
+  const firstRow=Math.max(0,Math.floor((vy0-1.2)/1.5)),lastRow=Math.min(atlas.rows.length-1,Math.ceil((vy1+1.2)/1.5));
   if(mapMode==='satellite'&&atlas){
     if(!useTerrain){
       ctx.imageSmoothingEnabled=true;
@@ -3993,7 +4009,7 @@ canvas.addEventListener('pointerdown',e=>{if(e.button!==0)return;drag={x:e.clien
 canvas.addEventListener('pointermove',e=>{
   if(drag){
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>2)moved=true;
-    panX+=dx;panY+=dy;drag={x:e.clientX,y:e.clientY};scheduleMapCameraRender();return;
+    panX+=dx;panY+=dy;constrainMapView();drag={x:e.clientX,y:e.clientY};scheduleMapCameraRender();return;
   }
   const near=nearestTile(e.clientX,e.clientY),card=$('hoverCard');
   if(!near){card.style.display='none';return;}
@@ -4015,8 +4031,8 @@ canvas.addEventListener('pointerup',e=>{
 canvas.addEventListener('pointerleave',()=>{if(!drag)$('hoverCard').style.display='none';});
 canvas.addEventListener('wheel',e=>{
   e.preventDefault();const rect=canvas.getBoundingClientRect(),mx=e.clientX-rect.left,my=e.clientY-rect.top,old=zoom;
-  zoom=Math.max(.7,Math.min(8,zoom*Math.exp(-e.deltaY*.0013)));const k=zoom/old;
-  panX=mx-(mx-(baseOffX+panX))*k-baseOffX;panY=my-(my-(baseOffY+panY))*k-baseOffY;scheduleMapCameraRender();
+  zoom=Math.max(minMapZoom(),Math.min(8,zoom*Math.exp(-e.deltaY*.0013)));const k=zoom/old;
+  panX=mx-(mx-(baseOffX+panX))*k-baseOffX;panY=my-(my-(baseOffY+panY))*k-baseOffY;constrainMapView();scheduleMapCameraRender();
 },{passive:false});
 for(const b of document.querySelectorAll('#worldRight .tabs button'))b.onclick=()=>selectTab(b.dataset.tab);
 for(const b of document.querySelectorAll('.map-tools [data-layer]'))b.onclick=()=>{
