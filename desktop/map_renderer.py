@@ -1,4 +1,4 @@
-"""Native Pygame hexagonal map renderer with pre-baked terrain atlas, rivers, trade links, Living Map figurines, and Stellaris-style country bars."""
+"""Native Pygame hexagonal map renderer matching the web dashboard's 7 layers, hex borders, pure water tiles, Living Map figurines, and Stellaris-style country bars."""
 from __future__ import annotations
 
 from collections import deque
@@ -10,8 +10,10 @@ import pygame
 from desktop.session import DesktopSession
 from desktop.theme import (
     BATHYMETRY,
+    BIOME_NAMES,
     BIOME_RGB,
     BUILD_COLORS,
+    BUILD_NAMES,
     LAKE_BLUE,
     OCEAN_OUTER_POLITICAL,
     OCEAN_OUTER_ROUTES,
@@ -25,11 +27,39 @@ from desktop.theme import (
 from worldgen import DIR_EVEN, DIR_ODD, hex_distance
 
 SQRT3 = math.sqrt(3.0)
-ATLAS_RES = 14
+ATLAS_RES = 16
 HEX_UNIT_VERTICES = [
     (math.cos(math.radians(60 * i - 30)), math.sin(math.radians(60 * i - 30)))
     for i in range(6)
 ]
+
+MAP_LAYERS: tuple[tuple[str, str], ...] = (
+    ("satellite", "卫星"),
+    ("political", "政治"),
+    ("terrain", "地形"),
+    ("rain", "降水"),
+    ("resources", "资源"),
+    ("routes", "路线"),
+    ("logistics", "物流"),
+)
+
+OCEAN_OUTER_BY_MODE: dict[str, tuple[int, int, int]] = {
+    "satellite": OCEAN_OUTER_SATELLITE,
+    "terrain": OCEAN_OUTER_SATELLITE,
+    "political": OCEAN_OUTER_POLITICAL,
+    "rain": (20, 60, 77),
+    "resources": OCEAN_OUTER_ROUTES,
+    "routes": OCEAN_OUTER_ROUTES,
+    "logistics": OCEAN_OUTER_ROUTES,
+}
+
+RESOURCE_COLORS: dict[str, tuple[int, int, int]] = {
+    "grain": (216, 193, 101),
+    "metal": (185, 197, 206),
+    "timber": (86, 162, 118),
+    "stone": (182, 169, 157),
+    "pasture": (182, 183, 124),
+}
 
 
 def hex_center(coord: tuple[int, int] | list[int]) -> tuple[float, float]:
@@ -41,8 +71,118 @@ def hex_polygon(x: float, y: float, radius: float = 1.0) -> list[tuple[float, fl
     return [(x + dx * radius, y + dy * radius) for dx, dy in HEX_UNIT_VERTICES]
 
 
+def hex_edge_vertices(side: int) -> tuple[tuple[float, float], tuple[float, float]]:
+    """Return the exact pair of unit hex vertices bordering neighbor `side` in DIR_EVEN/DIR_ODD."""
+    start = (6 - side) % 6
+    end = (start + 1) % 6
+    return HEX_UNIT_VERTICES[start], HEX_UNIT_VERTICES[end]
+
+
+def _mix_rgb(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
+    t = max(0.0, min(1.0, t))
+    return (
+        int(round(a[0] + (b[0] - a[0]) * t)),
+        int(round(a[1] + (b[1] - a[1]) * t)),
+        int(round(a[2] + (b[2] - a[2]) * t)),
+    )
+
+
+def elevation_color(elev: float) -> tuple[int, int, int]:
+    stops = (
+        (0.0, (184, 205, 168)),
+        (250.0, (151, 182, 133)),
+        (650.0, (190, 185, 132)),
+        (1200.0, (176, 151, 109)),
+        (1900.0, (153, 135, 117)),
+        (2600.0, (178, 172, 160)),
+        (3400.0, (232, 232, 220)),
+    )
+    z = max(0.0, float(elev))
+    for idx in range(1, len(stops)):
+        if z <= stops[idx][0]:
+            span = stops[idx][0] - stops[idx - 1][0]
+            t = (z - stops[idx - 1][0]) / span if span > 0 else 0.0
+            return _mix_rgb(stops[idx - 1][1], stops[idx][1], t)
+    return (238, 238, 230)
+
+
+def rain_color(precip: float) -> tuple[int, int, int]:
+    return _mix_rgb((206, 190, 147), (31, 93, 127), min(1.0, max(0.0, float(precip)) / 1500.0))
+
+
+def _tile_elev(tile: dict[str, Any] | None) -> float:
+    if not tile:
+        return 0.0
+    return float(tile.get("elevation_m", tile.get("elevation", 0.0)) or 0.0)
+
+
+def _tile_precip(tile: dict[str, Any] | None) -> float:
+    if not tile:
+        return 500.0
+    return float(tile.get("annual_precip_mm", tile.get("precipitation", 500.0)) or 0.0)
+
+
+def dominant_resource(tile: dict[str, Any]) -> str | None:
+    if not tile.get("land"):
+        return None
+    biome = tile.get("biome", "grassland")
+    elev = _tile_elev(tile)
+    precip = _tile_precip(tile)
+    has_river = bool(tile.get("river"))
+    scores = {
+        "grain": (0.55 if biome in ("grassland", "wetland", "savanna") else 0.15)
+        + min(1.0, precip / 1100.0) * 0.3
+        + (0.25 if has_river else 0.0),
+        "metal": max(0.0, elev - 280.0) / 2100.0 + (0.15 if biome in ("steppe", "alpine") else 0.0),
+        "timber": (0.75 if biome in ("forest", "rainforest") else 0.0) + (0.1 if has_river else 0.0),
+        "stone": min(0.9, (elev - 800.0) / 1800.0) if elev > 1050.0 else 0.0,
+        "pasture": 0.58 if biome in ("steppe", "savanna") else 0.0,
+    }
+    best_kind, best_val = max(scores.items(), key=lambda kv: kv[1])
+    return best_kind if best_val > 0.24 else None
+
+
+def satellite_land_color(tile: dict[str, Any], tiles: dict[tuple[int, int], dict[str, Any]]) -> tuple[int, int, int]:
+    biome = tile.get("biome", "grassland")
+    elev = max(0.0, _tile_elev(tile))
+    precip = _tile_precip(tile)
+    base_map = {
+        "desert": (192, 162, 108),
+        "alpine": (112, 120, 116),
+        "tundra": (135, 148, 127),
+        "forest": (50, 105, 70),
+        "rainforest": (36, 92, 64),
+        "wetland": (76, 130, 115),
+        "steppe": (150, 140, 92),
+        "savanna": (140, 152, 82),
+    }
+    base = base_map.get(biome, (104, 145, 86))
+    dry = 1.0 - min(1.0, max(0.0, precip) / 1200.0)
+    base = _mix_rgb(base, (125, 100, 70), dry * 0.35)
+    base = _mix_rgb(base, (180, 184, 172), min(1.0, elev / 3000.0) * 0.28)
+    col, row = int(tile["col"]), int(tile["row"])
+    west = tiles.get((col - 1, row))
+    north = tiles.get((col, row - 1))
+    east = tiles.get((col + 1, row))
+    south = tiles.get((col, row + 1))
+    relief = (
+        (_tile_elev(west) - elev if west else 0.0)
+        + (_tile_elev(north) - elev if north else 0.0)
+        + (elev - _tile_elev(east) if east else 0.0)
+        + (elev - _tile_elev(south) if south else 0.0)
+    ) * 0.00022
+    shade = max(-0.2, min(0.2, relief))
+    raw_noise = math.sin(col * 12.9898 + row * 78.233) * 43758.5453
+    noise = (raw_noise - math.floor(raw_noise)) * 7.0
+    return (
+        max(0, min(255, int(round(base[0] * (1.0 + shade) + noise)))),
+        max(0, min(255, int(round(base[1] * (1.0 + shade) + noise)))),
+        max(0, min(255, int(round(base[2] * (1.0 + shade) + noise)))),
+    )
+
+
 class HexMapRenderer:
-    """Interactive pan/zoom hex map renderer matching Project EOS world coordinates."""
+    """Interactive pan/zoom hex map renderer matching Project EOS web dashboard layers."""
 
     def __init__(self, fonts: FontBook, icons: IconCache) -> None:
         self.fonts = fonts
@@ -50,7 +190,8 @@ class HexMapRenderer:
         self._world_sha: str | None = None
         self._grid_w: int = 72
         self._grid_h: int = 54
-        self._atlas: pygame.Surface | None = None
+        self._atlases: dict[str, pygame.Surface] = {}
+        self._depths: dict[tuple[int, int], int] = {}
         self._atlas_ox: float = 1.0
         self._atlas_oy: float = 1.0
         self._river_tiles: set[tuple[int, int]] = set()
@@ -66,11 +207,12 @@ class HexMapRenderer:
         self.pan_y: float = 0.0
         self.camera_initialized: bool = False
 
-    def ensure_atlas(self, state: Any) -> None:
+    def _prepare_world_cache(self, state: Any) -> None:
         world = state.world
-        if world.sha256 == self._world_sha and self._atlas is not None:
+        if world.sha256 == self._world_sha and self._depths:
             return
         self._world_sha = world.sha256
+        self._atlases.clear()
         meta = world.data["metadata"]
         self._grid_w = int(meta["grid_width"])
         self._grid_h = int(meta["grid_height"])
@@ -89,7 +231,6 @@ class HexMapRenderer:
             if tile.get("lake") or tile.get("biome") == "lake":
                 self._lake_tiles.add(coord)
 
-        # Compute ocean bathymetry BFS depth from coast
         depths: dict[tuple[int, int], int] = {}
         queue: deque[tuple[int, int]] = deque()
         for coord, tile in world.tiles.items():
@@ -107,44 +248,130 @@ class HexMapRenderer:
                 if t_nb and not t_nb.get("land") and nb not in depths:
                     depths[nb] = min(2, cur_d + 1)
                     queue.append(nb)
+        self._depths = depths
+        self.camera_initialized = False
 
+    def ensure_atlas(self, state: Any, map_mode: str = "satellite") -> pygame.Surface:
+        self._prepare_world_cache(state)
+        mode_key = map_mode if map_mode in OCEAN_OUTER_BY_MODE else "satellite"
+        if mode_key in self._atlases:
+            return self._atlases[mode_key]
+
+        world = state.world
         world_w = SQRT3 * (self._grid_w + 0.5) + 2.0
         world_h = 1.5 * (self._grid_h - 1) + 2.0
         surf_w = max(64, int(math.ceil(world_w * ATLAS_RES)))
         surf_h = max(64, int(math.ceil(world_h * ATLAS_RES)))
         atlas = pygame.Surface((surf_w, surf_h))
-        atlas.fill(OCEAN_OUTER_SATELLITE)
+        outer_bg = OCEAN_OUTER_BY_MODE.get(mode_key, OCEAN_OUTER_SATELLITE)
+        atlas.fill(outer_bg)
 
         ox, oy = self._atlas_ox, self._atlas_oy
+        grid_dark = (8, 26, 34)
+        grid_muted = (38, 62, 68)
+
         for coord, tile in world.tiles.items():
             x, y = hex_center(coord)
+            is_land = bool(tile.get("land"))
             is_lake = coord in self._lake_tiles
-            is_river = bool(tile.get("land")) and coord in self._river_tiles and not is_lake
-            if is_lake:
-                color = LAKE_BLUE
-            elif is_river:
-                color = RIVER_BLUE
-            elif tile.get("land"):
-                color = BIOME_RGB.get(tile.get("biome", "grassland"), (120, 159, 112))
-            else:
-                color = BATHYMETRY[depths.get(coord, 2)]
+            is_river = is_land and coord in self._river_tiles and not is_lake
 
-            pts = [((px + ox) * ATLAS_RES, (py + oy) * ATLAS_RES) for px, py in hex_polygon(x, y, 1.03)]
+            if mode_key == "satellite":
+                if is_lake:
+                    color = LAKE_BLUE
+                elif is_river:
+                    color = RIVER_BLUE
+                elif is_land:
+                    color = satellite_land_color(tile, world.tiles)
+                else:
+                    color = BATHYMETRY[self._depths.get(coord, 2)]
+                edge_col = _mix_rgb(color, grid_dark, 0.24) if is_land else _mix_rgb(color, (6, 22, 30), 0.16)
+            elif mode_key == "political":
+                if is_lake:
+                    color = LAKE_BLUE
+                elif is_river:
+                    color = RIVER_BLUE
+                elif is_land:
+                    color = BIOME_RGB.get(tile.get("biome", "grassland"), (113, 133, 123))
+                else:
+                    color = OCEAN_OUTER_POLITICAL
+                edge_col = _mix_rgb(color, grid_dark, 0.30)
+            elif mode_key == "terrain":
+                if is_lake:
+                    color = LAKE_BLUE
+                elif is_river:
+                    color = RIVER_BLUE
+                elif is_land:
+                    color = elevation_color(_tile_elev(tile))
+                else:
+                    color = BATHYMETRY[self._depths.get(coord, 2)]
+                edge_col = _mix_rgb(color, grid_dark, 0.26)
+            elif mode_key == "rain":
+                if is_lake:
+                    color = LAKE_BLUE
+                elif is_river:
+                    color = RIVER_BLUE
+                elif is_land:
+                    color = rain_color(_tile_precip(tile))
+                else:
+                    color = (20, 60, 77)
+                edge_col = _mix_rgb(color, grid_dark, 0.26)
+            elif mode_key == "resources":
+                if not is_land or is_lake or is_river:
+                    color = LAKE_BLUE if is_lake else (RIVER_BLUE if is_river else (11, 40, 51))
+                else:
+                    color = (19, 38, 44)
+                edge_col = grid_muted
+            else:  # routes / logistics
+                if is_lake:
+                    color = LAKE_BLUE
+                elif is_river:
+                    color = RIVER_BLUE
+                elif is_land:
+                    color = (35, 58, 56)
+                else:
+                    color = (11, 40, 51)
+                edge_col = grid_muted
+
+            pts = [((px + ox) * ATLAS_RES, (py + oy) * ATLAS_RES) for px, py in hex_polygon(x, y, 1.01)]
             pygame.draw.polygon(atlas, color, pts)
+            pygame.draw.polygon(atlas, edge_col, pts, 1)
 
-            if tile.get("land"):
+            # Resource stripes in resources mode
+            if mode_key == "resources" and is_land and not is_lake and not is_river:
+                res_kind = dominant_resource(tile)
+                if res_kind and res_kind in RESOURCE_COLORS:
+                    rcol = RESOURCE_COLORS[res_kind]
+                    cx_px = (x + ox) * ATLAS_RES
+                    cy_px = (y + oy) * ATLAS_RES
+                    rad_px = ATLAS_RES * 0.52
+                    for offset in (-rad_px * 0.55, 0.0, rad_px * 0.55):
+                        if res_kind in ("grain", "pasture"):
+                            pygame.draw.line(atlas, rcol, (cx_px - rad_px, cy_px + offset), (cx_px + rad_px, cy_px + offset), 2)
+                        elif res_kind == "timber":
+                            pygame.draw.line(atlas, rcol, (cx_px + offset, cy_px - rad_px), (cx_px + offset, cy_px + rad_px), 2)
+                        elif res_kind == "metal":
+                            pygame.draw.line(atlas, rcol, (cx_px - rad_px * 0.7, cy_px + offset + rad_px * 0.5), (cx_px + rad_px * 0.7, cy_px + offset - rad_px * 0.5), 2)
+                        else:
+                            pygame.draw.line(atlas, rcol, (cx_px - rad_px * 0.7, cy_px + offset - rad_px * 0.5), (cx_px + rad_px * 0.7, cy_px + offset + rad_px * 0.5), 2)
+
+            # Coastal shoreline rim and river/lake bank rim
+            if is_land:
                 dirs = DIR_ODD if coord[1] & 1 else DIR_EVEN
                 for side, (dx, dy) in enumerate(dirs):
                     nb = (coord[0] + dx, coord[1] + dy)
-                    if depths.get(nb) == 0:
-                        v1 = HEX_UNIT_VERTICES[side]
-                        v2 = HEX_UNIT_VERTICES[(side + 1) % 6]
-                        p1 = ((x + v1[0] + ox) * ATLAS_RES, (y + v1[1] + oy) * ATLAS_RES)
-                        p2 = ((x + v2[0] + ox) * ATLAS_RES, (y + v2[1] + oy) * ATLAS_RES)
+                    v1, v2 = hex_edge_vertices(side)
+                    p1 = ((x + v1[0] + ox) * ATLAS_RES, (y + v1[1] + oy) * ATLAS_RES)
+                    p2 = ((x + v2[0] + ox) * ATLAS_RES, (y + v2[1] + oy) * ATLAS_RES)
+                    if self._depths.get(nb) == 0 and mode_key in ("satellite", "terrain"):
                         pygame.draw.line(atlas, SHORE_RIM, p1, p2, 1)
+                    elif is_river and nb not in self._river_tiles:
+                        pygame.draw.line(atlas, (132, 198, 214), p1, p2, 1)
+                    elif is_lake and nb not in self._lake_tiles:
+                        pygame.draw.line(atlas, (132, 198, 214), p1, p2, 1)
 
-        self._atlas = atlas
-        self.camera_initialized = False
+        self._atlases[mode_key] = atlas
+        return atlas
 
     def _base_metrics(self, viewport: pygame.Rect) -> None:
         w, h = max(320, viewport.width), max(240, viewport.height)
@@ -356,6 +583,57 @@ class HexMapRenderer:
         pygame.draw.circle(surface, (105, 68, 36), (ix - w // 4, iy + h // 2), wheel_r)
         pygame.draw.circle(surface, (105, 68, 36), (ix + w // 4, iy + h // 2), wheel_r)
 
+    def legend_items(self, map_mode: str, session: DesktopSession) -> list[tuple[str, tuple[int, int, int]]]:
+        if map_mode == "political":
+            if session.state is None:
+                return []
+            return [(c.name, session.country_color(cid)) for cid, c in session.state.countries.items()]
+        if map_mode == "terrain":
+            return [
+                ("低地", (184, 205, 168)),
+                ("丘陵", (190, 185, 132)),
+                ("高地", (153, 116, 97)),
+                ("山脊", (232, 232, 220)),
+                ("河流", RIVER_BLUE),
+                ("湖泊", LAKE_BLUE),
+            ]
+        if map_mode == "rain":
+            return [
+                ("少雨", (206, 190, 147)),
+                ("中等", (110, 158, 145)),
+                ("多雨", (31, 93, 127)),
+                ("湖泊", LAKE_BLUE),
+            ]
+        if map_mode == "resources":
+            return [
+                ("粮食", RESOURCE_COLORS["grain"]),
+                ("金属", RESOURCE_COLORS["metal"]),
+                ("木材", RESOURCE_COLORS["timber"]),
+                ("石料", RESOURCE_COLORS["stone"]),
+                ("牧草", RESOURCE_COLORS["pasture"]),
+            ]
+        if map_mode == "routes":
+            return [
+                ("道路", (206, 172, 114)),
+                ("河流", RIVER_BLUE),
+                ("贸易联系", (212, 168, 86)),
+            ]
+        if map_mode == "logistics":
+            return [
+                ("可运输", (133, 201, 164)),
+                ("运输中断", (225, 138, 124)),
+                ("缺粮预警", (238, 173, 99)),
+                ("贸易联系", (212, 168, 86)),
+            ]
+        return [
+            ("森林", (72, 119, 84)),
+            ("草原", (124, 158, 105)),
+            ("干旱", (164, 145, 105)),
+            ("高山", (176, 180, 168)),
+            ("河流", RIVER_BLUE),
+            ("海洋", BATHYMETRY[1]),
+        ]
+
     def render(
         self,
         surface: pygame.Surface,
@@ -366,16 +644,12 @@ class HexMapRenderer:
         living_phase: float = 0.0,
         hover_tile: tuple[int, int] | None = None,
     ) -> None:
-        outer = (
-            OCEAN_OUTER_POLITICAL
-            if map_mode == "political"
-            else (OCEAN_OUTER_ROUTES if map_mode == "routes" else OCEAN_OUTER_SATELLITE)
-        )
+        outer = OCEAN_OUTER_BY_MODE.get(map_mode, OCEAN_OUTER_SATELLITE)
         surface.fill(outer, viewport)
         state = session.state
         if state is None:
             return
-        self.ensure_atlas(state)
+        atlas = self.ensure_atlas(state, map_mode)
         if not self.camera_initialized:
             self.fit_map(viewport, session)
 
@@ -383,12 +657,24 @@ class HexMapRenderer:
         surface.set_clip(viewport)
         try:
             scale = self.fit_scale * self.zoom
-            self._blit_terrain_crop(surface, viewport, scale)
-            self._draw_territories(surface, viewport, session, scale, political=(map_mode == "political"))
-            self._draw_roads(surface, viewport, state, scale)
-            if map_mode == "routes":
+            self._blit_terrain_crop(surface, atlas, viewport, scale)
+            if scale >= 14.0:
+                self._draw_high_zoom_grid(surface, viewport, state, scale, map_mode)
+            if map_mode in ("satellite", "political", "routes", "logistics"):
+                self._draw_territories(
+                    surface,
+                    viewport,
+                    session,
+                    scale,
+                    fill_alpha=(96 if map_mode == "political" else (34 if map_mode == "satellite" else 16)),
+                )
+            if map_mode != "resources":
+                self._draw_roads(surface, viewport, state, scale, strong=(map_mode in ("routes", "satellite")))
+            if map_mode in ("routes", "logistics"):
                 self._draw_trade_links(surface, viewport, state, scale)
-            if living_enabled:
+            if map_mode == "logistics":
+                self._draw_logistics_network(surface, viewport, session, scale)
+            if living_enabled and map_mode != "resources":
                 self._draw_living_map(surface, viewport, session, scale, living_phase)
             self._draw_armies(surface, viewport, session, scale)
             self._draw_cities_and_countries(surface, viewport, session, scale)
@@ -396,18 +682,42 @@ class HexMapRenderer:
                 wx, wy = hex_center(session.selected_tile)
                 pts = [self.world_to_screen(px, py, viewport) for px, py in hex_polygon(wx, wy, 1.02)]
                 pygame.draw.polygon(surface, (255, 242, 188), pts, max(2, int(round(0.14 * scale))))
+            self._draw_legend(surface, viewport, map_mode, session)
             if hover_tile is not None and hover_tile in state.world.tiles:
                 self._draw_hover_card(surface, viewport, session, hover_tile)
         finally:
             surface.set_clip(prev_clip)
 
-    def _blit_terrain_crop(self, surface: pygame.Surface, viewport: pygame.Rect, scale: float) -> None:
-        if self._atlas is None:
-            return
-        atlas_w, atlas_h = self._atlas.get_size()
+    def _draw_high_zoom_grid(
+        self, surface: pygame.Surface, viewport: pygame.Rect, state: Any, scale: float, map_mode: str
+    ) -> None:
+        """Draw crisp 1px hex boundaries directly on screen when zoomed in."""
+        wx0 = (-self.base_off_x - self.pan_x) / scale
+        wy0 = (-self.base_off_y - self.pan_y) / scale
+        wx1 = (viewport.width - self.base_off_x - self.pan_x) / scale
+        wy1 = (viewport.height - self.base_off_y - self.pan_y) / scale
+        first_row = max(0, int(math.floor((wy0 - 1.2) / 1.5)))
+        last_row = min(self._grid_h - 1, int(math.ceil((wy1 + 1.2) / 1.5)))
+        grid_surf = pygame.Surface(viewport.size, pygame.SRCALPHA)
+        line_col = (120, 160, 160, 42) if map_mode in ("resources", "routes", "logistics") else (5, 24, 31, 56)
+        for row in range(first_row, last_row + 1):
+            first_col = max(0, int(math.floor((wx0 - 1.5) / SQRT3 - 0.5 * (row & 1))))
+            last_col = min(self._grid_w - 1, int(math.ceil((wx1 + 1.5) / SQRT3 - 0.5 * (row & 1))))
+            for col in range(first_col, last_col + 1):
+                if (col, row) not in state.world.tiles:
+                    continue
+                wx, wy = hex_center((col, row))
+                sx, sy = self.world_to_screen(wx, wy, viewport)
+                pts = [(sx - viewport.left + dx * scale, sy - viewport.top + dy * scale) for dx, dy in HEX_UNIT_VERTICES]
+                pygame.draw.polygon(grid_surf, line_col, pts, 1)
+        surface.blit(grid_surf, viewport.topleft)
+
+    def _blit_terrain_crop(
+        self, surface: pygame.Surface, atlas: pygame.Surface, viewport: pygame.Rect, scale: float
+    ) -> None:
+        atlas_w, atlas_h = atlas.get_size()
         ratio = scale / ATLAS_RES
 
-        # World coordinates corresponding to viewport top-left & bottom-right
         wx0 = (-self.base_off_x - self.pan_x) / scale
         wy0 = (-self.base_off_y - self.pan_y) / scale
         wx1 = (viewport.width - self.base_off_x - self.pan_x) / scale
@@ -431,7 +741,7 @@ class HexMapRenderer:
         dst_w = max(1, int(round(src_rect.width * ratio)))
         dst_h = max(1, int(round(src_rect.height * ratio)))
 
-        sub = self._atlas.subsurface(src_rect)
+        sub = atlas.subsurface(src_rect)
         try:
             scaled = pygame.transform.smoothscale(sub, (dst_w, dst_h))
         except Exception:
@@ -439,18 +749,21 @@ class HexMapRenderer:
         surface.blit(scaled, (dst_x, dst_y))
 
     def _draw_territories(
-        self, surface: pygame.Surface, viewport: pygame.Rect, session: DesktopSession, scale: float, political: bool
+        self,
+        surface: pygame.Surface,
+        viewport: pygame.Rect,
+        session: DesktopSession,
+        scale: float,
+        fill_alpha: int = 34,
     ) -> None:
         state = session.state
         owners: dict[tuple[int, int], str] = {
             coord: cid for cid, c in state.countries.items() for coord in c.tiles
         }
-        fill_surf = pygame.Surface(viewport.size, pygame.SRCALPHA) if political else None
+        fill_surf = pygame.Surface(viewport.size, pygame.SRCALPHA)
         for cid, country in state.countries.items():
             rgb = session.country_color(cid)
-            fill_col = (*rgb, 88) if political else (*rgb, 34)
-            if fill_surf is None:
-                fill_surf = pygame.Surface(viewport.size, pygame.SRCALPHA)
+            fill_col = (*rgb, fill_alpha)
             for coord in country.tiles:
                 wx, wy = hex_center(coord)
                 sx, sy = self.world_to_screen(wx, wy, viewport)
@@ -467,15 +780,15 @@ class HexMapRenderer:
                 dirs = DIR_ODD if coord[1] & 1 else DIR_EVEN
                 for side, (dx, dy) in enumerate(dirs):
                     if owners.get((coord[0] + dx, coord[1] + dy)) != cid:
-                        v1 = HEX_UNIT_VERTICES[side]
-                        v2 = HEX_UNIT_VERTICES[(side + 1) % 6]
+                        v1, v2 = hex_edge_vertices(side)
                         p1 = (sx + v1[0] * scale, sy + v1[1] * scale)
                         p2 = (sx + v2[0] * scale, sy + v2[1] * scale)
-                        pygame.draw.line(surface, rgb, p1, p2, max(2, int(round(0.12 * scale))))
-        if fill_surf is not None:
-            surface.blit(fill_surf, viewport.topleft)
+                        pygame.draw.line(surface, rgb, p1, p2, max(2, int(round(0.13 * scale))))
+        surface.blit(fill_surf, viewport.topleft)
 
-    def _draw_roads(self, surface: pygame.Surface, viewport: pygame.Rect, state: Any, scale: float) -> None:
+    def _draw_roads(
+        self, surface: pygame.Surface, viewport: pygame.Rect, state: Any, scale: float, strong: bool = False
+    ) -> None:
         all_roads: set[tuple[int, int]] = set()
         road_levels: dict[tuple[int, int], int] = {}
         for country in state.countries.values():
@@ -484,6 +797,7 @@ class HexMapRenderer:
             for coord, lvl in country.road_levels.items():
                 road_levels[coord] = max(road_levels.get(coord, 1), int(lvl))
         drawn: set[tuple[tuple[int, int], tuple[int, int]]] = set()
+        boost = 1.2 if strong else 1.0
         for coord in all_roads:
             wx, wy = hex_center(coord)
             p1 = self.world_to_screen(wx, wy, viewport)
@@ -498,8 +812,8 @@ class HexMapRenderer:
                 p2 = self.world_to_screen(nwx, nwy, viewport)
                 lvl = max(road_levels.get(coord, 1), road_levels.get(nb, 1))
                 col = (186, 174, 148) if lvl >= 3 else (206, 172, 114)
-                pygame.draw.line(surface, (16, 26, 30), p1, p2, max(3, int(round(0.22 * scale))))
-                pygame.draw.line(surface, col, p1, p2, max(1, int(round(0.11 * scale))))
+                pygame.draw.line(surface, (16, 26, 30), p1, p2, max(3, int(round(0.22 * scale * boost))))
+                pygame.draw.line(surface, col, p1, p2, max(1, int(round(0.11 * scale * boost))))
 
     def _draw_trade_links(self, surface: pygame.Surface, viewport: pygame.Rect, state: Any, scale: float) -> None:
         for cid, country in state.countries.items():
@@ -513,7 +827,36 @@ class HexMapRenderer:
                 bx, by = hex_center(partner.cities[0].center)
                 p1 = self.world_to_screen(ax, ay, viewport)
                 p2 = self.world_to_screen(bx, by, viewport)
-                self._draw_dashed_line(surface, (212, 168, 86), p1, p2, max(2, int(round(0.12 * scale))))
+                self._draw_dashed_line(surface, (212, 168, 86), p1, p2, max(2, int(round(0.13 * scale))))
+
+    def _draw_logistics_network(
+        self, surface: pygame.Surface, viewport: pygame.Rect, session: DesktopSession, scale: float
+    ) -> None:
+        state = session.state
+        cid = session.selected_country
+        if not cid or cid not in state.countries:
+            return
+        country = state.countries[cid]
+        warn_font = self.fonts.get(13, bold=True)
+        for city in country.cities:
+            for route in city.logistics_routes:
+                path = route.get("path") or []
+                if len(path) < 2:
+                    continue
+                connected = route.get("status", "connected") == "connected"
+                color = (133, 201, 164) if connected else (225, 138, 124)
+                pts = [self.world_to_screen(*hex_center(p), viewport) for p in path]
+                if connected:
+                    pygame.draw.lines(surface, color, False, pts, max(2, int(round(0.14 * scale))))
+                else:
+                    for i in range(len(pts) - 1):
+                        self._draw_dashed_line(surface, color, pts[i], pts[i + 1], max(2, int(round(0.12 * scale))))
+            if city.food_unmet > 0:
+                wx, wy = hex_center(city.center)
+                sx, sy = self.world_to_screen(wx + 0.55, wy - 0.55, viewport)
+                if viewport.collidepoint(sx, sy):
+                    mark = warn_font.render("!", True, (238, 173, 99))
+                    surface.blit(mark, (int(sx), int(sy)))
 
     @staticmethod
     def _draw_dashed_line(
@@ -601,7 +944,6 @@ class HexMapRenderer:
         country_font = self.fonts.get(12, bold=True)
         cnt_font = self.fonts.get(11, bold=True)
 
-        # Draw capitals and city banners
         for cid, country in state.countries.items():
             rgb = session.country_color(cid)
             for city in country.cities:
@@ -641,7 +983,6 @@ class HexMapRenderer:
                 pygame.draw.rect(surface, rgb, (box.left + 2, box.top + 3, 3, box.height - 6))
                 surface.blit(label_s, (box.left + 8, box.top + (box.height - label_s.get_height()) // 2))
 
-        # Stellaris-style country label + building summary icon strip underneath
         for cid, country in state.countries.items():
             cap = state.capital_center(cid)
             if cap is None:
@@ -687,11 +1028,31 @@ class HexMapRenderer:
                     surface.blit(cs, (cx_cursor + 15, bar_rect.top + (19 - cs.get_height()) // 2))
                     cx_cursor += item_widths[idx] + 5
 
+    def _draw_legend(
+        self, surface: pygame.Surface, viewport: pygame.Rect, map_mode: str, session: DesktopSession
+    ) -> None:
+        items = self.legend_items(map_mode, session)
+        if not items:
+            return
+        font = self.fonts.get(11)
+        rendered = [(font.render(label, True, (206, 222, 226)), col) for label, col in items]
+        total_w = 16 + sum(s.get_width() + 20 for s, _ in rendered)
+        box = pygame.Rect(viewport.left + 12, viewport.bottom - 34, min(viewport.width - 24, total_w), 24)
+        bg = pygame.Surface(box.size, pygame.SRCALPHA)
+        bg.fill((10, 26, 35, 215))
+        surface.blit(bg, box.topleft)
+        pygame.draw.rect(surface, (48, 76, 86), box, 1, border_radius=5)
+        cx_pos = box.left + 10
+        for txt_s, col in rendered:
+            if cx_pos + 14 + txt_s.get_width() > box.right - 6:
+                break
+            pygame.draw.circle(surface, col, (cx_pos + 4, box.centery), 4)
+            surface.blit(txt_s, (cx_pos + 12, box.top + (box.height - txt_s.get_height()) // 2))
+            cx_pos += txt_s.get_width() + 20
+
     def _draw_hover_card(
         self, surface: pygame.Surface, viewport: pygame.Rect, session: DesktopSession, coord: tuple[int, int]
     ) -> None:
-        from desktop.theme import BIOME_NAMES, BUILD_NAMES
-
         tile = session.state.world.tiles.get(coord)
         if not tile:
             return
@@ -708,7 +1069,7 @@ class HexMapRenderer:
         s1 = f1.render(line1, True, TEXT_PRIMARY)
         s2 = f2.render(line2, True, (168, 192, 200))
         w = max(s1.get_width(), s2.get_width()) + 20
-        box = pygame.Rect(viewport.left + 12, viewport.bottom - 58, w, 46)
+        box = pygame.Rect(viewport.left + 12, viewport.bottom - 86, w, 46)
         pygame.draw.rect(surface, (10, 26, 35), box, border_radius=6)
         pygame.draw.rect(surface, (58, 86, 97), box, 1, border_radius=6)
         surface.blit(s1, (box.left + 10, box.top + 6))

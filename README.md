@@ -1,74 +1,72 @@
-# Project Eos — v0.54 水面禁建与旧档修复
+# Project Eos — 原生本地文明沙盘（Pygame-CE 桌面版）
 
-状态：**可运行的本地文明模拟垂直切片。保留实时演进、暂停与倍速，最小推进单位为自然月。六边形大中小地图（默认小图）、多国 AI、国家经济、城市治理、道路与物流、分支科技、外交、军队行军与围城、观众事件与互动编年均已接入。紧凑地图界面支持观战与介入，卫星图显示实时国界和控制面积。504 项 pytest 全部通过；全 Mock 可零 API 费用运行。**
+状态：**已转型为独立运行的 Pygame-CE 原生本地桌面游戏（不再依赖浏览器），同时完整保留开源核心引擎与确定性模拟内核。支持纯文明演化沙盘（无强制胜利中断）、7 种独立地图图层、纯水体占格河流与湖泊、群星风国名下方建筑汇总条、活地图小人/商旅马车、帝国超扩动荡与独立分裂起义、多国 AI 自主推演，以及 PyInstaller Windows 一键打包与 GitHub Actions 自动发版。**
 
-> 最新修复：[`WATER_PLACEMENT_2026-11-16.md`](WATER_PLACEMENT_2026-11-16.md)。水面禁止普通建筑与城市分区、灌溉改为岸上临河、旧档自动迁移非法设施并留痕。
->
-> 最新时间制：[`MONTHLY_TIME_2026-11-16.md`](MONTHLY_TIME_2026-11-16.md)。按自然月结算、AI 每月议事、实际月账、月度工期与事态期限、旧档余期兼容。
->
-> 最新地图：[`SATELLITE_CONTROL_2026-11-16.md`](SATELLITE_CONTROL_2026-11-16.md)。卫星图叠加国家控制区、连续外轮廓与当前控制格数，跟随扩张、易主和国家消失实时更新。
->
-> 紧凑界面：[`COMPACT_UI_2026-11-16.md`](COMPACT_UI_2026-11-16.md)。顶部 70px、浮动时间控件、按对象出现的小命令区、事态列表与详情共用单侧面板、图层折叠菜单；1366×768 下默认地图可直接操作面积约 90%。
->
-> 事态系统：[`SITUATIONS_2026-11-16.md`](SITUATIONS_2026-11-16.md)。六类十二种预设事件、多事态并行、唯一焦点、持续时间与真实阶段节点、三级菜单、修改留痕与结束编年。
->
-> 战略交互说明：[`STRATEGY_UI_2026-11-15.md`](STRATEGY_UI_2026-11-15.md)。参考 AoH II 的地图、国家信息与命令组织；顶部资源直达管理、左侧对象信息、底部命令、右下时间控制。
->
-> 地图尺寸说明：[`MAP_SIZES_2026-11-15.md`](MAP_SIZES_2026-11-15.md)。小图 72×54（默认）、中图 108×81、大图 144×108；实际生成不同网格，保留旧档尺寸。
->
-> 道路与科技说明：[`ROADS_RESEARCH_2026-11-15.md`](ROADS_RESEARCH_2026-11-15.md)。道路独立分层、整段规划与顺序施工、古代/现代地形与桥梁许可、30 节点交叉研究树、旧存档迁移。
->
-> 当前交互说明：[`INTERACTION_REWORK_2026-11-14.md`](INTERACTION_REWORK_2026-11-14.md)。地图常驻、对象导航、建设/调动/详情分组、侧边工作面板，查看页面不再自动改变时间。
->
-> 物流与外交说明：[`CIVIL_NETWORKS_2026-11-14.md`](CIVIL_NETWORKS_2026-11-14.md)。各城独立粮仓、真实陆路运输、开放边境/军事通行/同盟、物流图层、地图直接选军队与路径预览。军事规则沿用整合版。
->
-> 共同开发请先读 [`DEVELOPER_MANUAL.md`](DEVELOPER_MANUAL.md)：环境、架构、动作协议、API、存档/回放、测试与协作规范。
->
-> 阶段汇总报告：[`PROJECT_EOS_DEVELOPMENT_REPORT.md`](PROJECT_EOS_DEVELOPMENT_REPORT.md)（设计思路、版本演进、最终效果、验证数据与遗留问题）。
->
 > GitHub 仓库：<https://github.com/xd666-afk/PROJECT-EOS>（默认分支 `main`）
+>
+> 共同开发请先读 [`DEVELOPER_MANUAL.md`](DEVELOPER_MANUAL.md)：环境、架构、动作协议、存档/回放、测试与协作规范。
 
-后文军事实验与历史版本记录中的日数保留原始测试含义；当前玩家时间制以 v0.53 交接说明为准。
+## 核心特性（当前桌面版）
 
-## 项目目标
+- **原生桌面端（`play_eos.py` + `desktop/`）**：基于 `pygame-ce` 的独立可缩放窗口，预烘焙六边形地形图集、视口裁剪平滑缩放、外海无缝铺满、围绕侧边栏的自由拖拽余量。
+- **7 种实时切换地图图层**：地图右上角快捷条与顶部栏均支持切换 `卫星` / `政治` / `地形（海拔）` / `降水` / `资源` / `路线（道路 + 跨国贸易线）` / `物流`，附带底部动态图例与六边形格子分界线。
+- **纯水体占格与群星风信息呈现**：河流与湖泊直接以完整水体六边形占格绘制（无陆地贴图垫底）；不在零散地块上堆砌已完成建筑贴图，而是在地图国名横幅下方以小图标 + 数量条集中展示该国建筑。
+- **活地图生态**：城市间有稀疏、舒缓移动的豆丁小人行人，商路/物流线上有与行人同速缓行的商旅马车（按 `L` 可随时开关）。
+- **帝国分裂与起义内政系统**：超扩、低稳定度或高厌战帝国的偏远行省会累积动荡并爆发独立起义，分裂出带独立名称、颜色与 MC 风格自定义旗帜的新政权，写入《世界编年史》。
+- **纯演化沙盘模式**：已取消早期自动胜利结算中断，可无上限长期观察文明崛起、扩张、联盟、战争与分裂。
 
-为“《文明 VI》式六边形地块 + 《群星》式可暂停实时运行 + AI 管理多个国家”的项目创建独立于大模型的世界状态底座。
+## 快速启动（本地桌面版）
 
-当前版本仍是垂直切片，不是完整商业游戏或历史社会模拟。经济使用抽象资源单位；气象是物理启发的程序模型，**不是**完整的数值天气预报 / 全球大气环流模式（GCM）。海军、战术级军团指挥、补给线、城市完整物资库存、城市服务设施、正式动画/音效仍待实现（围城与整城易主已在 v0.39 落地：封锁圈 → 每日成数 → 账满整座连地带人换手，但一座城同时只有一本账、只有一方围得，也不模拟援军解围与围城内粮价；v0.40 在其之上补了入侵边警、无守军缺口与都城吞并——红警与抵达日期都从引擎那份 `incoming_threats` 抄、落在无守军目标当日只按 `unopposed_loss_rate` 折兵且不保底 1 人、都城中心格账满就整国并入并抄走财政与粮草，但仍不模拟围城期间的围点打援与城内粮价；v0.43 把「过境敌土」从一句报价变成结算事实——敌境每格按 `movement.hostile_cost` 减速、走廊中途易主不再撤销订单、单条命令上限提到 60 点走不到的分段下令——并给练兵停摆公告按原因限速，但仍不模拟海军登陆、补给线与围城期间的粮价）。
-
-## 快速启动
-
-需要 Python 3.10 或以上。Windows PowerShell 在项目根目录执行：
+需要 Python 3.10 或以上。在项目根目录执行：
 
 ```powershell
 python -m venv .venv
-.venv/Scripts/python -m pip install -r requirements-dev.txt
-.venv/Scripts/python -m pytest -q
-.venv/Scripts/python live_server.py --load examples/civil_networks/save.json --months 12 --paused --open
-```
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 
-## 本地桌面版运行与打包（Pygame 原生客户端）
+# 启动原生桌面游戏窗口
+.venv\Scripts\python.exe play_eos.py
 
-不依赖浏览器，可直接以独立本地桌面窗口启动游戏，并支持 PyInstaller 一键打包 Windows 可执行文件及 GitHub Actions 自动发版：
-
-```powershell
-# 启动独立桌面客户端窗口
-.venv/Scripts/python.exe play_eos.py
+# 指定种子或载入存档启动
+.venv\Scripts\python.exe play_eos.py --seed 2026
+.venv\Scripts\python.exe play_eos.py --load runs\saves\你的存档.json
 
 # 无头冒烟验证（适用于 CI）
-.venv/Scripts/python.exe play_eos.py --headless-smoke
-
-# 打包为 dist/ProjectEos/ProjectEos.exe 与 dist/ProjectEos-win64.zip
-./scripts/build_desktop.ps1
+.venv\Scripts\python.exe play_eos.py --headless-smoke
 ```
 
-打开 `http://127.0.0.1:8765/`，选择“继续游戏”。随仓库附带的 seed 50002 试玩存档会另建本机存档槽。选择国家 A 并介入，点击“物流”即可查看两城供应；原始单城开局在 `examples/hexfirst/save.json`。玩家原存档与示例文件都不会被启动命令覆盖。macOS/Linux 将解释器路径替换为 `.venv/bin/python`。
+### 常用快捷键
 
-已有本机存档可直接启动 `live_server.py --months 12 --paused --open` 后在菜单载入。新建随机世界使用 v3；手绘世界使用独立的 72×54 画布。直接调用生成器时请显式传入 `generation_version="v3"`，其省略参数仍保留 v1 兼容行为。
+| 按键 | 功能 |
+| --- | --- |
+| `鼠标滚轮` / `左键拖拽` | 缩放与自由平移地图 |
+| `Space` | 暂停 / 继续推演 |
+| `1` / `2` / `3` / `4` | 切换 `1x` / `2x` / `4x` / `8x` 推演速度 |
+| `M` | 切换地图图层（卫星/政治/地形/降水/资源/路线/物流） |
+| `F` | 居中显示完整世界地图 |
+| `L` | 开启 / 关闭活地图小人与马车 |
+| `Ctrl + S` | 快速保存当前存档 |
+| `Esc` | 打开 / 关闭系统暂停菜单 |
 
-整合范围、验收结果和遗留限制见 [整合报告](INTEGRATION_REPORT_2026-11-14.md)。保留原有六边形地形、内湖/内流河、弯曲道路和透明图标，同时合入同事 [PR #1](https://github.com/xd666-afk/PROJECT-EOS/pull/1) 的多军队、兵种、行军、野战、溃退、围城、都城吞并与手绘地图。未调整远征、停战、围城和吞并的玩法数值。
+## 打包 Windows 独立客户端与 GitHub Release
 
-`output/world_2000BCE.json` 是不可覆盖的历史静态基线；`runs/` 是本机运行数据，不随 Git 上传。可共享的试玩文件放在 `examples/hexfirst/` 与 `examples/civil_networks/`。
+仓库内置 PyInstaller 打包配置（`packaging/project_eos.spec`）、一键脚本（`scripts/build_desktop.ps1`）及 GitHub Actions 自动构建工作流（`.github/workflows/build-desktop.yml`）：
+
+```powershell
+# 本地一键构建 dist/ProjectEos/ProjectEos.exe 与 dist/ProjectEos-win64.zip
+.\scripts\build_desktop.ps1
+```
+
+在 GitHub 上推送 `v*` 标签（例如 `git tag v0.5.0 && git push origin v0.5.0`）或在 Actions 中手动触发 `Desktop CI and Release`，将自动在 Windows Runner 上编译并上传 `ProjectEos-win64.zip`。
+
+## 历史版本说明与 CLI / 网页兼容入口
+
+> 历史里程碑文档：[`WATER_PLACEMENT_2026-11-16.md`](WATER_PLACEMENT_2026-11-16.md) · [`MONTHLY_TIME_2026-11-16.md`](MONTHLY_TIME_2026-11-16.md) · [`SATELLITE_CONTROL_2026-11-16.md`](SATELLITE_CONTROL_2026-11-16.md) · [`SITUATIONS_2026-11-16.md`](SITUATIONS_2026-11-16.md) · [`MAP_SIZES_2026-11-15.md`](MAP_SIZES_2026-11-15.md) · [`ROADS_RESEARCH_2026-11-15.md`](ROADS_RESEARCH_2026-11-15.md) · [`CIVIL_NETWORKS_2026-11-14.md`](CIVIL_NETWORKS_2026-11-14.md) · [`PROJECT_EOS_DEVELOPMENT_REPORT.md`](PROJECT_EOS_DEVELOPMENT_REPORT.md)
+
+原有的旧版浏览器调试入口（`live_server.py`）和命令行无头模拟器（`run_simulation.py`）仍保留在仓库中供回归测试与脚本分析使用：
+
+```powershell
+.venv\Scripts\python.exe -m pytest tests\test_desktop_app.py tests\test_secession.py tests\test_simulation.py -v
+```
 
 ## 月度策略模拟器快速启动
 

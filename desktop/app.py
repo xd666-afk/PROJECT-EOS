@@ -7,12 +7,12 @@ from typing import Any
 
 import pygame
 
-from desktop.map_renderer import HexMapRenderer
+from desktop.map_renderer import HexMapRenderer, MAP_LAYERS
 from desktop.session import DesktopSession
 from desktop.theme import FontBook, IconCache
 from desktop.ui import HitButton, HudView, LoadSaveView, MainMenuView, PauseOverlay
 
-LAYER_CYCLE = ("satellite", "political", "routes")
+LAYER_CYCLE = tuple(key for key, _ in MAP_LAYERS)
 
 
 class DesktopApp:
@@ -135,6 +135,10 @@ class DesktopApp:
         elif act == "cycle_layer":
             idx = LAYER_CYCLE.index(self.map_mode) if self.map_mode in LAYER_CYCLE else 0
             self.map_mode = LAYER_CYCLE[(idx + 1) % len(LAYER_CYCLE)]
+        elif act == "set_layer" and hit.payload in LAYER_CYCLE:
+            self.map_mode = str(hit.payload)
+        elif act == "fit_world":
+            self.map_renderer.show_whole_map(self.hud_view.map_viewport(self.screen.get_size()))
         elif act == "toggle_living":
             self.living_enabled = not self.living_enabled
         elif act == "save_game":
@@ -180,6 +184,11 @@ class DesktopApp:
                     self.session.toggle_pause()
                 elif event.key == pygame.K_l:
                     self.living_enabled = not self.living_enabled
+                elif event.key == pygame.K_f:
+                    self.map_renderer.show_whole_map(self.hud_view.map_viewport(self.screen.get_size()))
+                elif event.key == pygame.K_m:
+                    idx = LAYER_CYCLE.index(self.map_mode) if self.map_mode in LAYER_CYCLE else 0
+                    self.map_mode = LAYER_CYCLE[(idx + 1) % len(LAYER_CYCLE)]
                 elif event.key == pygame.K_s and (event.mod & pygame.KMOD_CTRL):
                     self.session.save_game()
                 elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):

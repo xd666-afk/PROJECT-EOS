@@ -286,11 +286,20 @@ class HudView:
 
         # Right-aligned controls on top bar
         rx = w - 12
+        layer_labels = {
+            "satellite": "卫星",
+            "political": "政治",
+            "terrain": "地形",
+            "rain": "降水",
+            "resources": "资源",
+            "routes": "路线",
+            "logistics": "物流",
+        }
         ctrl_specs = [
             ("pause_menu", "菜单", False, False, 56),
             ("save_game", "保存", False, False, 56),
             ("toggle_living", f"小人:{'开' if living_enabled else '关'}", False, living_enabled, 74),
-            ("cycle_layer", f"图层:{ {'satellite':'卫星','political':'政治','routes':'路线'}.get(map_mode, map_mode) }", False, False, 86),
+            ("cycle_layer", f"图层:{layer_labels.get(map_mode, map_mode)}", False, False, 86),
             ("step_month", "+1月", False, False, 52),
         ]
         for action, label, pri, act, bw in ctrl_specs:
@@ -441,7 +450,45 @@ class HudView:
             draw_button(surface, fonts, reopen_r, "详情", hovered=reopen_r.collidepoint(mouse_pos), font_size=11)
             hits.append(HitButton("toggle_right", reopen_r))
 
-        # 4. Toast banner
+        # 4. Floating map layer switcher bar inside map viewport (top-right)
+        vp = self.map_viewport((w, h))
+        if state is not None and vp.width >= 380:
+            bar_specs = [
+                ("set_layer", "卫星", "satellite"),
+                ("set_layer", "政治", "political"),
+                ("set_layer", "地形", "terrain"),
+                ("set_layer", "降水", "rain"),
+                ("set_layer", "资源", "resources"),
+                ("set_layer", "路线", "routes"),
+                ("set_layer", "物流", "logistics"),
+                ("fit_world", "全图", None),
+            ]
+            btn_w = 46
+            gap = 4
+            bar_w = len(bar_specs) * btn_w + (len(bar_specs) - 1) * gap + 12
+            bar_x = max(vp.left + 8, vp.right - bar_w - 10)
+            bar_y = vp.top + 10
+            bar_rect = pygame.Rect(bar_x, bar_y, bar_w, 34)
+            bar_bg = pygame.Surface(bar_rect.size, pygame.SRCALPHA)
+            bar_bg.fill((10, 26, 35, 224))
+            surface.blit(bar_bg, bar_rect.topleft)
+            pygame.draw.rect(surface, BORDER_STRONG, bar_rect, 1, border_radius=7)
+            bx = bar_x + 6
+            for act, lbl, payload in bar_specs:
+                b_rect = pygame.Rect(bx, bar_y + 4, btn_w, 26)
+                draw_button(
+                    surface,
+                    fonts,
+                    b_rect,
+                    lbl,
+                    active=(payload is not None and map_mode == payload),
+                    hovered=b_rect.collidepoint(mouse_pos),
+                    font_size=11,
+                )
+                hits.append(HitButton(act, b_rect, payload=payload))
+                bx += btn_w + gap
+
+        # 5. Toast banner
         if session.toast_text:
             t_surf = fonts.get(13, bold=True).render(session.toast_text, True, DANGER if session.toast_error else OK_GREEN)
             t_box = pygame.Rect((w - t_surf.get_width() - 28) // 2, h - 46, t_surf.get_width() + 28, 32)

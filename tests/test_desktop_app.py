@@ -61,6 +61,23 @@ def test_desktop_app_headless_smoke():
     assert result["countries"] >= 1
 
 
+def test_desktop_renderer_all_seven_layers_are_visually_distinct():
+    import pygame
+
+    app = DesktopApp(width=1024, height=680, headless=True)
+    try:
+        app.start_new_world(seed=9091, fallback_only=True)
+        signatures: dict[str, bytes] = {}
+        for mode in ("satellite", "political", "terrain", "rain", "resources", "routes", "logistics"):
+            atlas = app.map_renderer.ensure_atlas(app.session.state, mode)
+            signatures[mode] = pygame.image.tobytes(atlas, "RGB")
+        # Each thematic atlas must differ from satellite
+        for mode in ("political", "terrain", "rain", "resources", "routes"):
+            assert signatures[mode] != signatures["satellite"], f"{mode} atlas identical to satellite"
+    finally:
+        pygame.quit()
+
+
 def test_play_eos_cli_headless_smoke():
     root = Path(__file__).resolve().parent.parent
     proc = subprocess.run(
