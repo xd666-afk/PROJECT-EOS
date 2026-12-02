@@ -17,3 +17,5 @@ output/*
 !output/viewer.html
 
 assets/raw/transparent/
+build/
+dist/

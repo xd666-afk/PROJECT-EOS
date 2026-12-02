@@ -1,0 +1,63 @@
+name: Desktop CI and Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Run core and desktop tests
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          pytest tests/test_desktop_app.py tests/test_secession.py tests/test_simulation.py -v
+      - name: Run headless desktop smoke test
+        run: python play_eos.py --headless-smoke
+
+  build-windows:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Build Windows desktop bundle
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean packaging/project_eos.spec
+          ./dist/ProjectEos/ProjectEos.exe --headless-smoke
+          Compress-Archive -Path dist/ProjectEos/* -DestinationPath dist/ProjectEos-win64.zip
+      - name: Upload Windows build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProjectEos-win64
+          path: dist/ProjectEos-win64.zip
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/ProjectEos-win64.zip

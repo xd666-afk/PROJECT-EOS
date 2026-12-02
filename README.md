@@ -47,6 +47,21 @@ python -m venv .venv
 .venv/Scripts/python live_server.py --load examples/civil_networks/save.json --months 12 --paused --open
 ```
 
+## 本地桌面版运行与打包（Pygame 原生客户端）
+
+不依赖浏览器，可直接以独立本地桌面窗口启动游戏，并支持 PyInstaller 一键打包 Windows 可执行文件及 GitHub Actions 自动发版：
+
+```powershell
+# 启动独立桌面客户端窗口
+.venv/Scripts/python.exe play_eos.py
+
+# 无头冒烟验证（适用于 CI）
+.venv/Scripts/python.exe play_eos.py --headless-smoke
+
+# 打包为 dist/ProjectEos/ProjectEos.exe 与 dist/ProjectEos-win64.zip
+./scripts/build_desktop.ps1
+```
+
 打开 `http://127.0.0.1:8765/`，选择“继续游戏”。随仓库附带的 seed 50002 试玩存档会另建本机存档槽。选择国家 A 并介入，点击“物流”即可查看两城供应；原始单城开局在 `examples/hexfirst/save.json`。玩家原存档与示例文件都不会被启动命令覆盖。macOS/Linux 将解释器路径替换为 `.venv/bin/python`。
 
 已有本机存档可直接启动 `live_server.py --months 12 --paused --open` 后在菜单载入。新建随机世界使用 v3；手绘世界使用独立的 72×54 画布。直接调用生成器时请显式传入 `generation_version="v3"`，其省略参数仍保留 v1 兼容行为。
