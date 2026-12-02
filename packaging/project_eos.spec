@@ -7,7 +7,7 @@ ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 
 datas = [
     (os.path.join(ROOT, "dashboard.html"), "."),
-    (os.path.join(ROOT, "config", "rules.json"), "config"),
+    (os.path.join(ROOT, "config"), "config"),
     (os.path.join(ROOT, "assets"), "assets"),
 ]
 default_world = os.path.join(ROOT, "output", "world_2000BCE.json")
