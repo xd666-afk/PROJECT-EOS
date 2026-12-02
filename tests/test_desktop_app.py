@@ -41,6 +41,13 @@ def test_desktop_session_lifecycle_and_building_summary(tmp_path: Path):
     summary = session.country_building_summary(cid)
     assert all(btype != "ROAD" and cnt > 0 for btype, cnt in summary)
 
+    # Verify toggling player intervention works cleanly without AttributeError
+    session.toggle_intervene(cid)
+    assert session.player_country == cid
+    session.step_month()
+    session.toggle_intervene(cid)
+    assert session.player_country is None
+
     # Save and reload round-trip
     saved = session.save_game(name="__pytest_desktop_save")
     try:

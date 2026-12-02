@@ -180,6 +180,8 @@ class DesktopSession:
             self.selected_country = next(iter(self.state.countries), None)
         if self.player_country not in self.state.countries:
             self.player_country = None
+            if self.simulation and self.simulation.scheduler is not None:
+                self.simulation.scheduler.set_player_country(None)
 
     def toggle_intervene(self, cid: str | None = None) -> None:
         target = cid or self.selected_country
@@ -188,12 +190,12 @@ class DesktopSession:
         if self.player_country == target:
             self.player_country = None
             if self.simulation.scheduler is not None:
-                self.simulation.scheduler.set_player(None)
+                self.simulation.scheduler.set_player_country(None)
             self.show_toast("已切回全AI观战模式")
         else:
             self.player_country = target
             if self.simulation.scheduler is not None:
-                self.simulation.scheduler.set_player(target)
+                self.simulation.scheduler.set_player_country(target)
             self.show_toast(f"已介入治理：{self.country_name(target)}")
 
     def issue_player_action(self, action: dict[str, Any]) -> ActionResult | None:
