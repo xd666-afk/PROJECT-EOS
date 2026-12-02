@@ -4,7 +4,8 @@ from __future__ import annotations
 from typing import Any
 
 from agents.base import CountryAgent
-from agents.personality import personality_definition
+from agents.personality import normalize_personality, personality_definition
+from core.ai_rng import seeded_rng, weighted_top_pick
 
 PREFERENCES = {
     "ELAR": {"policy": "AGRICULTURE", "research": "agriculture", "building": "FARM"},
@@ -362,13 +363,68 @@ class HeuristicAgent(CountryAgent):
                 })
         return orders
 
+    def _decision_rng(
+        self, observation: dict[str, Any], tag: str, cycle_days: int = 90
+    ):
+        """Deterministic per-country RNG for replay-safe strategic variety."""
+        day = int(observation.get("world_day", 0))
+        known_n = len(observation.get("known_countries") or ())
+        period = day // max(1, cycle_days)
+        return seeded_rng("heuristic", self.country_id, tag, period, known_n)
+
+    def _strategic_mood(self, observation: dict[str, Any], personality_key: str) -> str:
+        """Periodic 180-day diplomatic/economic mood weighted by national personality."""
+        rng = self._decision_rng(observation, "mood", cycle_days=180)
+        if personality_key == "aggressive":
+            weights = [("ambitious", 46), ("mercantile", 24), ("cautious", 16), ("cultural", 14)]
+        elif personality_key == "conservative":
+            weights = [("cautious", 44), ("cultural", 28), ("mercantile", 22), ("ambitious", 6)]
+        else:
+            weights = [("mercantile", 30), ("ambitious", 24), ("cultural", 24), ("cautious", 22)]
+        total = sum(w for _, w in weights)
+        roll = rng.random() * total
+        acc = 0.0
+        for name, weight in weights:
+            acc += weight
+            if roll <= acc:
+                return name
+        return "mercantile"
+
+    @staticmethod
+    def _tax_action(country: dict[str, Any], rules: dict[str, Any]) -> dict[str, Any] | None:
+        """Foolproof adaptive tax controller with clean hysteresis bands."""
+        tax = float(country.get("tax_rate", 0.10))
+        max_tax = float(rules.get("maximum_tax_rate", 0.25))
+        stability = float(country.get("stability", 60.0))
+        treasury = float(country.get("treasury", 100.0))
+        daily_net = float((country.get("last_economy") or {}).get("treasury_income", 0.0))
+
+        # Guardrail 1: Stability crisis -> cut taxes to prevent secession/rebellion
+        if stability < 44.0 and tax > 0.08 + 1e-6:
+            return {"type": "SET_TAX", "rate": round(max(0.06, tax - 0.02), 2)}
+        # Guardrail 2: Fiscal distress with safe stability -> modestly raise taxes (never gouge > 0.14)
+        if treasury < 35.0 and daily_net < -0.05 and stability >= 58.0 and tax < min(0.14, max_tax) - 1e-6:
+            return {"type": "SET_TAX", "rate": round(min(0.14, max_tax, tax + 0.02), 2)}
+        # Guardrail 3: Flush treasury -> relax heavy tax back to healthy 10%
+        if treasury > 260.0 and tax > 0.10 + 1e-6 and stability < 74.0:
+            return {"type": "SET_TAX", "rate": round(max(0.10, tax - 0.02), 2)}
+        return None
+
     async def decide(self, observation: dict[str, Any]) -> dict[str, Any]:
         country = observation["country"]
         rules = observation["rules"]
-        personality = personality_definition(country.get("personality"))
+        personality_key = normalize_personality(country.get("personality"))
+        personality = personality_definition(personality_key)
         profile = personality["mock"]
+        mood = self._strategic_mood(observation, personality_key)
         actions: list[dict[str, Any]] = []
+        last_econ = country.get("last_economy") or {}
+        daily_net = float(last_econ.get("treasury_income", 0.0))
+        food_shortage = float(last_econ.get("food_shortage", 0.0))
+        stability = float(country.get("stability", 60.0))
+        max_unrest = max((float(city.get("unrest", 0.0)) for city in country.get("cities", ())), default=0.0)
 
+        wars = country.get("at_war_with", [])
         incoming_pacts = observation.get("diplomacy", {}).get("incoming_pacts", [])
         if incoming_pacts:
             pact = sorted(incoming_pacts, key=lambda item: item["created_day"])[0]
@@ -376,16 +432,22 @@ class HeuristicAgent(CountryAgent):
             kind = pact.get("pact", "TRADE")
             minimum = PACT_SPECS.get(kind, {}).get("min_relation", 0)
             relation = observation.get("diplomacy", {}).get("relations", {}).get(pact["sender"], 0)
-            accept = kind in {"TRADE", "PEACE"} or relation >= minimum
+            # Guardrail: don't sign non-peace pacts with active enemies or bitter rivals
+            if kind == "PEACE":
+                accept = True
+            elif pact["sender"] in wars or relation < -25:
+                accept = False
+            else:
+                accept = (kind == "TRADE" and relation >= -10) or relation >= minimum
             actions.append({
                 "type": "DIPLOMACY", "operation": "ACCEPT_PACT" if accept else "REJECT_PACT",
                 "proposal_id": pact["proposal_id"],
             })
 
-        wars = country.get("at_war_with", [])
         campaigns = observation.get("campaign_options", {})
         if wars:
-            if country.get("war_exhaustion", 0) >= self._peace_gate(profile, country, rules):
+            emergency_peace = stability < 32.0 and country.get("army_strength", 0) == 0
+            if emergency_peace or country.get("war_exhaustion", 0) >= self._peace_gate(profile, country, rules):
                 actions.append({
                     "type": "DIPLOMACY", "operation": "PROPOSE_PEACE", "target": wars[0],
                 })
@@ -418,7 +480,9 @@ class HeuristicAgent(CountryAgent):
         under_threat = bool(wars) or bool(observation.get("incoming_threats")) or any(
             int(strength) >= 4 for strength in (observation.get("foreign_military") or {}).values()
         )
-        if (under_threat or observation["world_day"] >= profile["recruit_day"]) and len(actions) < rules["max_actions_per_decision"]:
+        # Guardrail: avoid non-emergency recruitment during famine or severe fiscal deficit
+        recruit_safe = under_threat or (food_shortage <= 0.0 and daily_net >= -0.15)
+        if recruit_safe and (under_threat or observation["world_day"] >= profile["recruit_day"]) and len(actions) < rules["max_actions_per_decision"]:
             army = country.get("army_strength", 0)
             size = 0
             if under_threat and army < max(2, profile["army_target"]) and country["treasury"] >= 25.0 and country["food"] >= 20.0:
@@ -457,36 +521,64 @@ class HeuristicAgent(CountryAgent):
                 "proposal_id": trade["proposal_id"],
             })
 
+        # Adaptive tax guardrail
+        if len(actions) < limit:
+            tax_act = self._tax_action(country, rules)
+            if tax_act is not None:
+                actions.append(tax_act)
+
         research_view = country.get("research")
-        if research_view and not research_view["selected"] and len(actions) < 4:
+        if research_view and not research_view["selected"] and len(actions) < limit:
             ready = [n for n in research_view["nodes"] if n["status"] == "available"]
             preferred = {"AGRICULTURE": "food", "INDUSTRY": "industry", "TRADE": "transport", "RESEARCH": "science"}.get(self.preference["policy"], "statecraft")
+            mood_branch = {"ambitious": "military", "mercantile": "transport", "cultural": "science", "cautious": "food"}.get(mood, "")
             if ready:
-                chosen = min(ready, key=lambda n: (n["tier"] - (2 if n["branch"] == preferred else 0), n["cost"], n["id"]))
+                r_rng = self._decision_rng(observation, "research", cycle_days=60)
+                min_tier = min(int(n["tier"]) for n in ready)
+                tier_ready = [n for n in ready if int(n["tier"]) <= min_tier]
+                scored_nodes = [
+                    (
+                        (3.0 if n["branch"] == preferred else 0.0)
+                        + (1.8 if n["branch"] == mood_branch else 0.0)
+                        - float(n["cost"]) * 0.03,
+                        n,
+                    )
+                    for n in tier_ready
+                ]
+                chosen = weighted_top_pick(scored_nodes, r_rng, top_k=3, margin=3.2, temperature=1.8)
                 actions.append({"type": "SET_RESEARCH", "node": chosen["id"]})
         elif not research_view:
             research = self._research_choice(country)
-            if country["research_field"] != research and len(actions) < 4:
+            if country["research_field"] != research and len(actions) < limit:
                 actions.append({"type": "SET_RESEARCH", "field": research})
+
         policy = self.preference["policy"]
         situations = country.get("active_situations", [])
         domestic_events = {item["preset_id"] for item in situations if item["target"] == self.country_id}
-        if "drought" in domestic_events:
+        policy_specs = rules.get("policy_specs") or (rules["policies"] if isinstance(rules.get("policies"), dict) else {})
+        if "drought" in domestic_events or food_shortage > 0.0 or country["food"] < 45.0:
             policy = "AGRICULTURE"
+        elif wars and "MILITARY" in policy_specs and self._spec_unlocked(country, policy_specs["MILITARY"]):
+            policy = "MILITARY"
+        elif wars and "INDUSTRY" in policy_specs and self._spec_unlocked(country, policy_specs["INDUSTRY"]):
+            policy = "INDUSTRY"
         elif "harvest" in domestic_events and country["food"] > 60:
             policy = "TRADE"
         elif "discovery" in domestic_events:
             policy = "RESEARCH"
-        policy_specs = rules.get("policy_specs") or (rules["policies"] if isinstance(rules.get("policies"), dict) else {})
+        elif mood == "cultural" and country["food"] > 90 and stability >= 55 and "RESEARCH" in policy_specs:
+            policy = "RESEARCH"
+        elif mood == "mercantile" and country["food"] > 90 and "TRADE" in policy_specs:
+            policy = "TRADE"
         if policy in policy_specs and not self._spec_unlocked(country, policy_specs[policy]):
             policy = "BALANCED"
-        if country["policy"] != policy and len(actions) < 4:
+        if country["policy"] != policy and len(actions) < limit:
             actions.append({"type": "SET_POLICY", "priority": policy})
 
         desired_workers = self._workers(country)
         if "drought" in domestic_events:
             desired_workers = {"agriculture": .6, "mining": .2, "construction": .2}
-        if country["workers"] != desired_workers and len(actions) < 4:
+        if country["workers"] != desired_workers and len(actions) < limit:
             actions.append({"type": "ALLOCATE_WORKERS", **desired_workers})
 
         settle = self._settle_action(country, observation, rules, profile, actions)
@@ -496,10 +588,11 @@ class HeuristicAgent(CountryAgent):
         projected_treasury = country["treasury"]
         chosen_tiles = set()
         chosen_buildings = set()
+        b_rng = self._decision_rng(observation, "build", cycle_days=60)
         for _ in range(2):
-            if len(country["projects"]) + sum(1 for action in actions if action["type"] == "BUILD") >= 2 or len(actions) >= 4:
+            if len(country["projects"]) + sum(1 for action in actions if action["type"] == "BUILD") >= 2 or len(actions) >= limit:
                 break
-            building = self._building_choice(country, rules)
+            building = self._building_choice(country, rules, mood=mood, rng=b_rng)
             spec = rules["buildings"][building]
             if spec.get("max_per_country") and (
                 building in chosen_buildings
@@ -516,6 +609,7 @@ class HeuristicAgent(CountryAgent):
             tile = self._choose_tile(
                 [tile for tile in observation["tiles"] if (tile["col"], tile["row"]) not in chosen_tiles],
                 building,
+                spec=spec,
             )
             if tile is None:
                 break
@@ -554,64 +648,116 @@ class HeuristicAgent(CountryAgent):
                     war_delta += float(spec["war_propensity_delta"]) * strength * 0.5
             return max(-60.0, min(60.0, rel_bias)), max(-0.75, min(0.75, war_delta))
 
-        active_partners = {
-            partner for pact in diplomacy.get("active_pacts", [])
-            for partner in (pact["sender"], pact["target"]) if partner != self.country_id
-        }
+        active_pacts_by_partner: dict[str, set[str]] = {}
+        for pact in diplomacy.get("active_pacts", []):
+            other = pact["target"] if pact["sender"] == self.country_id else (
+                pact["sender"] if pact["target"] == self.country_id else None
+            )
+            if other:
+                active_pacts_by_partner.setdefault(other, set()).add(str(pact.get("pact", "TRADE")))
+
         partners = [partner for partner in sorted(relations) if partner not in wars]
-        if partners and len(actions) < 4:
-            partner = partners[(observation["world_day"] // 90) % len(partners)]
+        d_rng = self._decision_rng(observation, "diplomacy", cycle_days=60)
+        if partners and len(actions) < limit:
+            # Weighted partner selection instead of rigid clockwork modulo
+            partner = d_rng.choice(partners)
             mem_bias, _ = _memory_bias(partner)
             relation = relations.get(partner, 0) + mem_bias
             has_pending = any(
                 proposal["sender"] == self.country_id and proposal["target"] == partner
                 for proposal in observation.get("diplomacy", {}).get("outgoing_pacts", [])
             )
+            existing_kinds = active_pacts_by_partner.get(partner, set())
             isolated = active_intent == "diplomatic_isolation" and intent_target == partner
-            if not isolated:
-                if relation >= profile["pact_relation"] and partner not in active_partners and not has_pending:
+            if not isolated and not has_pending:
+                # Choose varied pact type when relations qualify
+                desired_pact: str | None = None
+                if relation >= 65 and "ALLIANCE" not in existing_kinds and mood in {"cautious", "cultural"} and d_rng.random() < 0.45:
+                    desired_pact = "ALLIANCE"
+                elif relation >= 40 and "NON_AGGRESSION" not in existing_kinds and (mood == "cautious" or personality_key == "conservative") and d_rng.random() < 0.55:
+                    desired_pact = "NON_AGGRESSION"
+                elif relation >= profile["pact_relation"] and "TRADE" not in existing_kinds:
+                    desired_pact = "TRADE"
+                if desired_pact:
                     actions.append({
                         "type": "DIPLOMACY", "operation": "PROPOSE_PACT",
-                        "target": partner, "pact": "TRADE",
+                        "target": partner, "pact": desired_pact,
                     })
-                elif relation < profile["gift_relation"] and country["treasury"] > profile["gift_treasury"]:
+                elif (
+                    not wars
+                    and daily_net >= 0.0
+                    and relation < profile["gift_relation"]
+                    and country["treasury"] > profile["gift_treasury"]
+                ):
                     actions.append({
                         "type": "DIPLOMACY", "operation": "GIFT",
                         "target": partner, "amount": min(profile["gift_max"], round(country["treasury"] * 0.06, 2)),
                     })
 
-        allow_offensive_war = active_intent not in {"fortify_and_stockpile", "mercantile_growth"}
+        # Anti-suicidal war guardrails: never launch offensive wars during domestic crisis
+        domestic_ready_for_war = (
+            stability >= 45.0
+            and float(country.get("war_exhaustion", 0.0)) < 4.0
+            and country["food"] >= 45.0
+            and food_shortage <= 0.0
+            and country["treasury"] >= 35.0
+            and not (country["treasury"] < 70.0 and daily_net < -0.05)
+            and max_unrest < 45.0
+        )
+        allow_offensive_war = (
+            domestic_ready_for_war
+            and active_intent not in {"fortify_and_stockpile", "mercantile_growth"}
+        )
         min_war_army = max(1, profile["war_min_army"] - (1 if active_intent == "expand_and_conquer" else 0))
         if (
             allow_offensive_war
             and not wars and country.get("army_strength", 0) >= min_war_army
-            and observation["world_day"] >= profile["recruit_day"] and len(actions) < 4
+            and observation["world_day"] >= profile["recruit_day"] and len(actions) < limit
         ):
             foreign = observation.get("foreign_military", {})
-            rivals = []
+            own_army = int(country.get("army_strength", 0))
+            rivals: list[tuple[float, str]] = []
             for partner, raw_relation in relations.items():
+                pacts_with = active_pacts_by_partner.get(partner, set())
+                # Guardrail: respect active alliances / non-aggression pacts (and trade pacts unless aggressive conquest)
+                if "ALLIANCE" in pacts_with or "NON_AGGRESSION" in pacts_with:
+                    continue
+                if "TRADE" in pacts_with and personality_key != "aggressive" and active_intent != "expand_and_conquer":
+                    continue
+                enemy_str = int(foreign.get(partner, 0))
+                # Personality-aware force advantage guardrail
+                if personality_key == "conservative" and own_army < int(enemy_str * 1.5) + 2:
+                    continue
+                if personality_key == "neutral" and own_army < int(enemy_str * 1.2) + 1:
+                    continue
+                if own_army <= enemy_str:
+                    continue
                 mem_bias, war_delta = _memory_bias(partner)
-                # Negative memories (blood_feud / war_aggressor / treaty_breaker) lower effective relation and raise war appetite;
-                # positive memories raise effective relation modestly without completely paralyzing aggressive realms.
                 effective_rel = raw_relation + (mem_bias if mem_bias < 0 else mem_bias * 0.4)
-                war_threshold = profile["war_relation"] + war_delta * 25.0
+                war_threshold = profile["war_relation"] + war_delta * 25.0 + (8.0 if mood == "ambitious" else (-8.0 if mood == "cautious" else 0.0))
                 if active_intent == "expand_and_conquer":
                     war_threshold += 30.0 if (intent_target is None or intent_target == partner) else 10.0
                 if (
                     effective_rel <= war_threshold
-                    and foreign.get(partner, 0) < country["army_strength"]
                     and campaigns.get(partner, {}).get("reachable")
                 ):
-                    rivals.append(partner)
-            war_roll = max(1, profile["war_roll"] - (1 if active_intent == "expand_and_conquer" else 0))
-            if rivals and (
-                active_intent == "expand_and_conquer"
-                or ((observation["world_day"] // 90 + len(self.country_id)) % war_roll == 0)
-            ):
-                # Strike the nearest quarrel: the march is paid for out of the campaign season.
+                    score = (
+                        (war_threshold - effective_rel) * 0.5
+                        + (own_army - enemy_str) * 4.0
+                        - float(campaigns[partner]["days"]) * 0.4
+                        + (20.0 if intent_target == partner else 0.0)
+                    )
+                    rivals.append((score, partner))
+            war_rng = self._decision_rng(observation, "war_roll", cycle_days=90)
+            base_prob = 1.0 / max(1.0, float(profile["war_roll"]))
+            if mood == "ambitious":
+                base_prob = min(0.85, base_prob * 1.35)
+            elif mood == "cautious":
+                base_prob *= 0.55
+            if rivals and (active_intent == "expand_and_conquer" or war_rng.random() < base_prob):
                 rival = (
-                    intent_target if intent_target in rivals
-                    else min(rivals, key=lambda partner: (campaigns[partner]["days"], partner))
+                    intent_target if any(p == intent_target for _, p in rivals)
+                    else weighted_top_pick(rivals, war_rng, top_k=2, margin=12.0, temperature=6.0)
                 )
                 actions.append({
                     "type": "DIPLOMACY", "operation": "DECLARE_WAR",
@@ -623,13 +769,11 @@ class HeuristicAgent(CountryAgent):
             row.get("kind") == "TRADE" and (observation["world_day"] - int(row.get("created_day", -9999))) < 180
             for row in (diplomacy.get("ledger") or {}).get("outgoing", [])
         )
-        if country["food"] > profile["trade_food"] and not outgoing and not recent_trade_cooldown and len(actions) < 4:
-            # A trading partner chosen from the whole continent would be a realm this one is
-            # busy invading, and the engine refuses trade with it: rotate over the peaceful.
+        if country["food"] > profile["trade_food"] and not outgoing and not recent_trade_cooldown and len(actions) < limit:
             partners = sorted(set(observation["known_countries"]) - {self.country_id} - set(wars))
             if partners:
-                # Deterministic rotation without relying on model output or hidden state.
-                target = partners[(observation["world_day"] // 180) % len(partners)]
+                t_rng = self._decision_rng(observation, "trade", cycle_days=120)
+                target = t_rng.choice(partners)
                 actions.append({
                     "type": "TRADE", "operation": "PROPOSE", "target": target,
                     "offer_food": 5.0, "request_treasury": 3.0,
@@ -641,7 +785,7 @@ class HeuristicAgent(CountryAgent):
             "country_id": self.country_id,
             "world_day": observation["world_day"],
             "actions": actions[: rules["max_actions_per_decision"]],
-            "reason": ("关注中的事态：" + "、".join(item["name"] for item in situations) + "。" if situations else "") + self._reason(country, personality),
+            "reason": ("关注中的事态：" + "、".join(item["name"] for item in situations) + "。" if situations else "") + self._reason(country, personality, mood),
         }
 
     def _settle_action(
@@ -655,22 +799,37 @@ class HeuristicAgent(CountryAgent):
         expansion = rules["expansion"]
         if len(actions) >= profile["expand_actions"]:
             return None
+        # Guardrails: never recklessly settle during war, border threat, famine, or domestic unrest
+        if country.get("at_war_with") or observation.get("incoming_threats"):
+            return None
+        if float(country.get("stability", 60.0)) < 48.0:
+            return None
+        if float((country.get("last_economy") or {}).get("food_shortage", 0.0)) > 0.0:
+            return None
+        if any(float(city.get("unrest", 0.0)) >= 45.0 for city in country.get("cities", ())):
+            return None
         max_outposts = int((country.get("empire_capacity") or {}).get("max_outposts", expansion["max_outposts"]))
         if country["outposts"] >= max_outposts:
             return None
         if country["treasury"] < expansion["treasury_cost"] + profile["expand_reserve"]:
             return None
-        if country["food"] < profile["expand_food"]:
+        if country["food"] < max(55.0, float(profile["expand_food"])):
             return None
         if len(country.get("buildings", {})) + len(country.get("roads", [])) < profile.get("expand_after_buildings", 0):
             return None
         candidates = observation.get("frontier_candidates") or []
         if not candidates:
             return None
-        target = max(
-            candidates,
-            key=lambda tile: (1 if tile["river"] else 0, tile["biome"] == "grassland"),
-        )
+        s_rng = self._decision_rng(observation, "settle", cycle_days=90)
+        scored = [
+            (
+                (3.0 if tile.get("river") else 0.0)
+                + (2.0 if tile.get("biome") == "grassland" else (1.2 if tile.get("biome") in {"forest", "savanna", "wetland"} else 0.0)),
+                tile,
+            )
+            for tile in candidates
+        ]
+        target = weighted_top_pick(scored, s_rng, top_k=2, margin=2.2, temperature=1.4)
         return {"type": "SETTLE", "tile": {"col": target["col"], "row": target["row"]}}
 
     def _workers(self, country: dict[str, Any]) -> dict[str, float]:
@@ -706,7 +865,14 @@ class HeuristicAgent(CountryAgent):
             return preferred
         return balanced_candidates[0] if balanced_candidates else preferred
 
-    def _building_choice(self, country: dict[str, Any], rules: dict[str, Any]) -> str:
+    def _building_choice(
+        self,
+        country: dict[str, Any],
+        rules: dict[str, Any],
+        *,
+        mood: str = "mercantile",
+        rng=None,
+    ) -> str:
         technology = country["technology"]
         counts = {"ROAD": len(country.get("roads", []))}
         for building in country["buildings"].values():
@@ -729,6 +895,9 @@ class HeuristicAgent(CountryAgent):
         cities = country.get("cities", [])
         low_health = any(float(city.get("health", 100)) < 45 for city in cities)
         low_security = any(float(city.get("security", 100)) < 45 for city in cities)
+        # Hard guardrails: handle famine, disease, security & stability crises first
+        if float(country.get("stability", 60.0)) < 46.0 and technology.get("writing", 0) >= 1 and counts.get("TEMPLE", 0) < max(1, len(cities)):
+            return "TEMPLE"
         if low_health and technology.get("agriculture", 0) >= 2 and not counts.get("GRANARY"):
             return "GRANARY"
         if low_security and technology.get("writing", 0) >= 1 and not counts.get("TEMPLE"):
@@ -743,18 +912,10 @@ class HeuristicAgent(CountryAgent):
             return "FARM"
         barracks = rules["buildings"].get("BARRACKS")
         profile = personality_definition(personality)["mock"]
-        # `mock.barracks` is what a realm wants for its home city; each extra city asks for a
-        # camp of its own, because one garrison holds a fixed number and camps are what a
-        # realm grows. Nothing in the content table caps the count any more.
         want_barracks = profile.get("barracks", 0) + max(0, len(cities) - 1)
         if barracks and counts.get("BARRACKS", 0) < want_barracks:
             ready = self._spec_unlocked(country, barracks)
             wage = float((rules["military"].get("barracks") or {}).get("daily_cost", 0.0))
-            # A camp is a bill that outlives its bricks: `daily_cost` leaves the treasury every
-            # day one stands. The gate therefore asks whether this realm's daily balance feeds
-            # one more wall — wages kept under two fifths of what is left after the army is
-            # paid — and not whether the treasury happens to hold the price of the building
-            # today. Stock alone is what raised the ruins the 停摆 news feed was full of.
             income = float((country.get("last_economy") or {}).get("treasury_income", 0.0))
             headroom = income - float(country.get("military_upkeep", 0.0))
             bills = (counts.get("BARRACKS", 0) + 1) * wage
@@ -762,48 +923,48 @@ class HeuristicAgent(CountryAgent):
                 return "BARRACKS"
         road_target = int(personality_definition(personality)["mock"].get("roads", 0))
         if road_target and counts.get("ROAD", 0) < road_target:
-            # Paving is the one investment that changes what an army can reach, so a
-            # road-hungry realm finishes it before it builds its industry.
             return "ROAD"
-        if technology.get("bronze_metallurgy", 0) >= 2 and not counts.get("WORKSHOP") and country["treasury"] > 35:
-            return "WORKSHOP"
-        if technology.get("writing", 0) >= 1 and not counts.get("LIBRARY") and country["treasury"] > 28:
-            return "LIBRARY"
-        if technology.get("agriculture", 0) >= 3 and not counts.get("MARKET") and country["treasury"] > 40:
-            return "MARKET"
-        if technology.get("writing", 0) >= 1 and not counts.get("TEMPLE") and country["stability"] < 72:
-            return "TEMPLE"
+
+        # Non-emergency development: score viable unlocked buildings and sample top-3 for variety
+        candidates: list[tuple[float, str]] = []
         food_full = country["food"] >= country.get("food_capacity", 99999) - 10
-        if food_full:
-            return "MINE"
-        if personality == "aggressive":
-            if technology.get("bronze_metallurgy", 0) >= 2 and counts.get("WORKSHOP", 0) < 2 and country["treasury"] > 40:
-                return "WORKSHOP"
-            if counts.get("MINE", 0) < 3 and country["food"] > 90:
-                return "MINE"
-        elif personality == "conservative":
-            if technology.get("writing", 0) >= 1 and counts.get("TEMPLE", 0) < 1 and country["treasury"] > 25:
-                return "TEMPLE"
-            if technology.get("writing", 0) >= 1 and counts.get("LIBRARY", 0) < 1 and country["treasury"] > 28:
-                return "LIBRARY"
+        if technology.get("bronze_metallurgy", 0) >= 2 and counts.get("WORKSHOP", 0) < (2 if personality == "aggressive" else 1) and country["treasury"] > 35:
+            candidates.append((12.0 + (3.0 if mood == "ambitious" else 0.0), "WORKSHOP"))
+        if technology.get("writing", 0) >= 1 and counts.get("LIBRARY", 0) < (2 if mood == "cultural" else 1) and country["treasury"] > 28:
+            candidates.append((11.5 + (4.0 if mood == "cultural" else 0.0), "LIBRARY"))
+        if technology.get("agriculture", 0) >= 3 and counts.get("MARKET", 0) < (2 if mood == "mercantile" else 1) and country["treasury"] > 40:
+            candidates.append((11.5 + (4.0 if mood == "mercantile" else 0.0), "MARKET"))
+        if technology.get("writing", 0) >= 1 and not counts.get("TEMPLE") and country["stability"] < 74:
+            candidates.append((10.5 + (3.0 if mood == "cautious" else 0.0), "TEMPLE"))
+        if not food_full:
+            candidates.append((9.5 + (2.5 if self.preference["building"] == "FARM" else 0.0), "FARM"))
+        # Guardrail against endless mine spam past diminishing returns
+        if counts.get("MINE", 0) < (4 if personality == "aggressive" else 3) or food_full:
+            candidates.append((9.5 + (2.5 if self.preference["building"] == "MINE" else 0.0) + (2.0 if food_full else 0.0), "MINE"))
         preferred = self.preference["building"]
-        preferred_count = counts.get(preferred, 0) + sum(
-            project["building"] == preferred for project in country["projects"]
-        )
-        if preferred_count >= 2:
-            if country["food"] < country.get("food_capacity", 99999) - 50:
-                return "FARM"
-            return "MINE"
-        if preferred != "ROAD" and preferred in rules["buildings"] and not self._spec_unlocked(country, rules["buildings"][preferred]):
-            return "FARM"
-        return preferred
+        if preferred in rules["buildings"] and (preferred == "ROAD" or self._spec_unlocked(country, rules["buildings"][preferred])):
+            if counts.get(preferred, 0) < 3:
+                candidates.append((10.5, preferred))
+
+        if candidates:
+            if rng is not None:
+                return weighted_top_pick(candidates, rng, top_k=3, margin=3.0, temperature=2.2)
+            return max(candidates, key=lambda item: item[0])[1]
+        return "MINE" if food_full else "FARM"
 
     @staticmethod
-    def _choose_tile(tiles: list[dict[str, Any]], building: str) -> dict[str, Any] | None:
+    def _choose_tile(
+        tiles: list[dict[str, Any]],
+        building: str,
+        spec: dict[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
+        allowed_biomes = set(spec.get("allowed_biomes", ())) if spec else set()
         candidates = [
             tile for tile in tiles
             if (building == "ROAD" or tile["building"] in (None, "ROAD")) and not tile["project"]
-            and (building == 'ROAD' or not tile.get('water',bool(tile.get('river')) or tile['biome'] in {'ocean','lake'}))
+            and (building == "ROAD" or not tile.get("water", bool(tile.get("river")) or tile["biome"] in {"ocean", "lake"}))
+            and (not allowed_biomes or tile["biome"] in allowed_biomes)
+            and not (building == "FARM" and tile["biome"] == "desert" and not tile.get("river_bank") and not tile.get("river"))
         ]
         if building == "ROAD":
             candidates = [
@@ -816,7 +977,7 @@ class HeuristicAgent(CountryAgent):
             if building == "FARM":
                 biome = {"grassland": 4.0, "wetland": 4.5, "savanna": 3.5,
                          "forest": 2.8, "steppe": 2.0, "desert": 0.4}.get(tile["biome"], 0.0)
-                value = biome + (1.5 if tile["river"] else 0.0) - tile["elevation_m"] / 2000.0
+                value = biome + (1.5 if tile["river"] or tile.get("river_bank") else 0.0) - tile["elevation_m"] / 2000.0
             elif building == "MINE":
                 value = tile["elevation_m"] / 500.0 + (0.4 if tile["river"] else 0.0)
             elif building == "ROAD":
@@ -826,9 +987,11 @@ class HeuristicAgent(CountryAgent):
             return value, -tile["row"], -tile["col"]
         return max(candidates, key=score)
 
-    def _reason(self, country: dict[str, Any], personality: dict[str, Any]) -> str:
+    def _reason(self, country: dict[str, Any], personality: dict[str, Any], mood: str = "") -> str:
+        mood_labels = {"ambitious": "进取", "mercantile": "重商", "cultural": "崇文", "cautious": "守成"}
+        mood_tag = f" · 当前倾向：{mood_labels[mood]}" if mood in mood_labels else ""
         return (
-            f"{self.country_id} · {personality['label']}性格（{personality['tagline']}）："
+            f"{self.country_id} · {personality['label']}性格（{personality['tagline']}）{mood_tag}："
             f"优先 {self.preference['building']}、{self.preference['research']} 研究与 "
             f"{self.preference['policy']} 政策；当前粮食 {country['food']:.1f}，"
             f"财政 {country['treasury']:.1f}。"

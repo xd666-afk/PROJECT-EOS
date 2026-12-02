@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from collections import Counter
 
+from core.ai_rng import seeded_rng, weighted_top_pick
 from core.city_plan import plan_ai_step
 from core.society import city_housing
 from core.terrain import is_water
-from worldgen import neighbors
 
 
 class CityManager:
@@ -45,10 +45,20 @@ class CityManager:
                     "low_threshold"
                 ]
                 personality = getattr(country, "personality", "neutral")
+                day_index = int(getattr(self.state, "day_index", 0))
                 if food_pressed:
                     desired_focus = "growth"
                 elif personality == "aggressive":
                     desired_focus = "industry"
+                elif day_index >= 180 and not health_pressed and self_sufficiency >= 1.12:
+                    rng = seeded_rng("city_focus", city.city_id, day_index // 180)
+                    focus_pool = [
+                        (10.0, national_focus),
+                        (6.5, "commerce"),
+                        (6.0, "industry" if personality != "conservative" else "growth"),
+                        (5.0, "balanced"),
+                    ]
+                    desired_focus = weighted_top_pick(focus_pool, rng, top_k=3, margin=5.5, temperature=3.0)
                 else:
                     desired_focus = national_focus
                 if desired_focus != "balanced" and city.focus != desired_focus:
@@ -72,11 +82,15 @@ class CityManager:
                     target_count = max(1, len(city.tiles) // 6)
                     if desired_zone == "farm" and food_pressed:
                         target_count = max(target_count, len(city.tiles) // 4)
+                    # Guardrail: stop overwriting hexes once the city already hit its target mix
+                    need_hex_zone = zone_counts.get(desired_zone, 0) < target_count or (
+                        desired_zone == "residential" and health_pressed and zone_counts.get("industry", 0) > 0
+                    )
                     candidates = [
                         coord for coord in city.tiles
                         if coord != city.center and city.zones.get(coord) != desired_zone
                         and not is_water(self.state.world.tile(coord))
-                    ]
+                    ] if need_hex_zone else []
                     if desired_zone == "residential" and health_pressed:
                         industry_candidates = [
                             coord for coord in candidates
@@ -85,24 +99,25 @@ class CityManager:
                         if industry_candidates:
                             candidates = industry_candidates
                     if candidates:
-                        target = max(
-                            candidates,
-                            key=lambda coord: (
+                        z_rng = seeded_rng("city_hex_zone", city.city_id, day_index // 30, desired_zone)
+                        scored = [
+                            (
                                 sum(
-                                    1 for neighbor in self.state.world.neighbors(*coord)
+                                    2.0 for neighbor in self.state.world.neighbors(*coord)
                                     if city.zones.get(neighbor) == desired_zone
-                                ),
-                                -abs(coord[0] - city.center[0]) - abs(coord[1] - city.center[1]),
-                                -coord[1], -coord[0],
-                            ),
-                        )
+                                ) - 0.5 * (abs(coord[0] - city.center[0]) + abs(coord[1] - city.center[1])),
+                                coord,
+                            )
+                            for coord in candidates
+                        ]
+                        target = weighted_top_pick(scored, z_rng, top_k=3, margin=2.5, temperature=1.8)
                         engine.apply_action(country.country_id, {
                             "type": "SET_CITY_ZONE",
                             "city_id": city.city_id,
                             "tile": {"col": target[0], "row": target[1]},
                             "zone": desired_zone,
                         })
-                plan_edits = plan_ai_step(city, country, self.state.world)
+                plan_edits = plan_ai_step(city, country, self.state.world, day_index)
                 if plan_edits:
                     engine.apply_action(country.country_id, {
                         "type": "SET_CITY_PLAN",
@@ -114,6 +129,10 @@ class CityManager:
         low_service = min(city.security, city.health) < self.state.config[
             "city_services"
         ]["low_threshold"]
+        at_war = bool(getattr(country, "at_war_with", ()))
+        # Guardrail: wartime treasury protection (still allow investment if livability is critically low)
+        if at_war and country.treasury < 25 and city.livability >= 45:
+            return "austerity" if (country.treasury < 12 and city.local_net < 0) else "balanced"
         if personality == "aggressive":
             if low_service and country.treasury >= 10:
                 return "investment"

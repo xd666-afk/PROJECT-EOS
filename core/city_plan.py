@@ -5,6 +5,7 @@ from collections import Counter, deque
 import hashlib
 from typing import Any
 
+from core.ai_rng import seeded_rng, weighted_top_pick
 from core.terrain import is_water, river_bank
 
 PLAN_SIZE = 9
@@ -635,10 +636,50 @@ def apply_city_plan_edits(
     }
 
 
-def plan_ai_step(city, country, world=None) -> list[dict[str, Any]]:
-    """Choose 1-2 smart SimCity edits for an AI-managed city based on demand, pollution, and services."""
-    if country.treasury < 6.0:
+CITY_STYLES: dict[str, dict[str, float]] = {
+    "garden_city": {"park": 10.0, "residential": 7.0, "farm": 5.0, "scholar": 4.0, "industry": -6.0},
+    "craft_hub": {"industry": 9.0, "commerce": 5.0, "residential": 4.0, "watch": 4.0},
+    "trade_town": {"commerce": 10.0, "granary_hub": 6.0, "residential": 5.0, "park": 4.0},
+    "scholar_haven": {"scholar": 11.0, "park": 7.0, "residential": 5.0, "clinic": 4.0, "industry": -5.0},
+    "balanced": {"residential": 4.0, "commerce": 4.0, "farm": 4.0, "industry": 3.0},
+}
+
+
+def city_ai_style(city, country, day_index: int = 0) -> str:
+    """Deterministic per-city urban character with gentle multi-year evolution."""
+    personality = getattr(country, "personality", "neutral")
+    # Slow 360-day epoch shift so cities have distinct eras without thrashing
+    epoch = int(day_index) // 360
+    rng = seeded_rng("city_style", city.city_id, personality, epoch)
+    if personality == "aggressive":
+        choices = [("craft_hub", 40), ("trade_town", 25), ("balanced", 20), ("scholar_haven", 10), ("garden_city", 5)]
+    elif personality == "conservative":
+        choices = [("garden_city", 35), ("scholar_haven", 25), ("balanced", 25), ("trade_town", 10), ("craft_hub", 5)]
+    else:
+        choices = [("balanced", 28), ("trade_town", 24), ("garden_city", 18), ("craft_hub", 16), ("scholar_haven", 14)]
+    total = sum(w for _, w in choices)
+    roll = rng.random() * total
+    acc = 0.0
+    for name, weight in choices:
+        acc += weight
+        if roll <= acc:
+            return name
+    return "balanced"
+
+
+def plan_ai_step(city, country, world=None, day_index: int = 0) -> list[dict[str, Any]]:
+    """Choose 1 smart, personality-varied SimCity edit with strict fiscal/spatial guardrails."""
+    # Guardrail 1: National wartime / fiscal / famine spending brake
+    at_war = bool(getattr(country, "at_war_with", ()))
+    last_econ = getattr(country, "last_economy", {}) or {}
+    daily_net = float(last_econ.get("treasury_income", 0.0))
+    food_crisis = float(getattr(country, "food", 100.0)) < 45.0 or (
+        city.food_need > 1e-9 and city.food_output / city.food_need < 0.85
+    )
+    min_reserve = 28.0 if at_war else (14.0 if daily_net < -0.02 else 7.0)
+    if country.treasury < min_reserve and not (food_crisis and country.treasury >= 6.0):
         return []
+
     eval_data = evaluate_city_plan(city, world)
     terrain = eval_data["terrain"]
     cells = eval_data["cells"]
@@ -648,6 +689,24 @@ def plan_ai_step(city, country, world=None) -> list[dict[str, Any]]:
     hlt = eval_data["overlays"]["health"]
     demand = eval_data["demand"]
     counts = eval_data["counts"]
+    rng = seeded_rng("city_plan", city.city_id, day_index // 30, int(round(country.treasury)), sum(counts.values()))
+    style = city_ai_style(city, country, day_index)
+    style_bias = CITY_STYLES.get(style, CITY_STYLES["balanced"])
+
+    # Guardrail 2: Auto-bridge any disconnected buildings back to the street network
+    disc_set = {tuple(pt) for pt in eval_data.get("disconnected_tiles", ())}
+    if disc_set and country.treasury >= min_reserve + 0.5:
+        bridge_candidates: list[tuple[float, tuple[int, int]]] = []
+        for y in range(PLAN_SIZE):
+            for x in range(PLAN_SIZE):
+                if terrain[y][x] != "land" or cells[y][x] != "empty" or not connected[y][x]:
+                    continue
+                touches_disc = sum(1 for nx, ny in _ortho(x, y) if (nx, ny) in disc_set)
+                if touches_disc > 0:
+                    bridge_candidates.append((touches_disc * 10.0 - (abs(x - 4) + abs(y - 4)), (x, y)))
+        if bridge_candidates:
+            tx, ty = weighted_top_pick(bridge_candidates, rng, top_k=2, margin=4.0, temperature=2.5)
+            return [{"x": tx, "y": ty, "kind": "road"}]
 
     # Collect empty buildable tiles already adjacent to connected roads
     road_ready: list[tuple[int, int]] = []
@@ -658,86 +717,129 @@ def plan_ai_step(city, country, world=None) -> list[dict[str, Any]]:
                 continue
             if connected[y][x]:
                 road_ready.append((x, y))
-                # Good road expansion candidates keep a clean 2-3 tile grid spacing
                 adj_roads = sum(1 for nx, ny in _ortho(x, y) if cells[ny][nx] in {"road", "hall"})
                 if adj_roads == 1 and 1 <= x <= PLAN_SIZE - 2 and 1 <= y <= PLAN_SIZE - 2:
                     road_expand.append((x, y))
 
-    # If few buildable road-adjacent tiles remain, extend a street cleanly
-    if len(road_ready) <= 3 and road_expand and country.treasury >= 8.0:
-        tx, ty = min(
-            road_expand,
-            key=lambda pt: (abs(pt[0] - 4) + abs(pt[1] - 4), pt[1], pt[0]),
-        )
+    # Guardrail 3: Relocate severely polluting inner-ring industry choking 2+ residential blocks
+    if eval_data["avg_pollution"] >= 28.0 and country.treasury >= min_reserve + 0.5:
+        offenders: list[tuple[float, tuple[int, int]]] = []
+        for y in range(PLAN_SIZE):
+            for x in range(PLAN_SIZE):
+                if cells[y][x] != "industry":
+                    continue
+                adj_res = sum(1 for nx, ny in _ortho(x, y) if cells[ny][nx] == "residential")
+                if adj_res >= 2:
+                    offenders.append((adj_res * 10.0 - (abs(x - 4) + abs(y - 4)), (x, y)))
+        if offenders and counts.get("industry", 0) >= 2:
+            tx, ty = max(offenders, key=lambda item: item[0])[1]
+            return [{"x": tx, "y": ty, "kind": "empty"}]
+
+    # Extend street network with controlled variety when buildable road-frontage runs low
+    if len(road_ready) <= 4 and road_expand and country.treasury >= min_reserve + 1.5:
+        scored_roads = [
+            (
+                -float(abs(x - 4) + abs(y - 4)) * 1.4
+                + sum(1.2 for nx, ny in _ortho(x, y) if cells[ny][nx] == "empty" and terrain[ny][nx] == "land"),
+                (x, y),
+            )
+            for x, y in road_expand
+        ]
+        tx, ty = weighted_top_pick(scored_roads, rng, top_k=3, margin=3.5, temperature=2.0)
         return [{"x": tx, "y": ty, "kind": "road"}]
 
     if not road_ready:
         return []
 
-    # Decide what the city needs most right now
+    # Guardrail 4: Upkeep-aware civic budget check
+    civic_affordable = (
+        not at_war
+        and country.treasury >= min_reserve + 8.0
+        and (city.local_net >= -0.02 or city.health < 48.0 or city.security < 48.0 or eval_data["avg_pollution"] >= 20.0)
+    )
+
+    # Build scored candidate kinds (hard emergencies first, then weighted RCI + style variety)
     desired_kind: str | None = None
-    if eval_data["avg_pollution"] >= 18.0 and counts.get("park", 0) < 4 and country.treasury >= 12.0:
+    if food_crisis:
+        desired_kind = "farm"
+    elif eval_data["avg_pollution"] >= 20.0 and counts.get("park", 0) < 4 and civic_affordable:
         desired_kind = "park"
-    elif city.health < 52.0 and counts.get("clinic", 0) < 2 and country.treasury >= 16.0:
+    elif city.health < 50.0 and counts.get("clinic", 0) < 2 and civic_affordable and country.treasury >= min_reserve + 10.0:
         desired_kind = "clinic"
-    elif city.security < 52.0 and counts.get("watch", 0) < 2 and country.treasury >= 16.0:
+    elif city.security < 50.0 and counts.get("watch", 0) < 2 and civic_affordable and country.treasury >= min_reserve + 10.0:
         desired_kind = "watch"
-    elif counts.get("granary_hub", 0) < 1 and counts.get("farm", 0) + counts.get("commerce", 0) >= 4 and country.treasury >= 18.0:
-        desired_kind = "granary_hub"
     else:
-        # Pick highest positive RCI/F demand
-        ranked = sorted(
-            [
-                ("farm", demand["farm"]),
-                ("residential", demand["residential"]),
-                ("commerce", demand["commerce"]),
-                ("industry", demand["industry"]),
-            ],
-            key=lambda item: (-item[1], item[0]),
-        )
-        if ranked[0][1] >= 10:
-            desired_kind = ranked[0][0]
-        elif counts.get("scholar", 0) < max(1, counts.get("residential", 0) // 3) and country.treasury >= 14.0:
-            desired_kind = "scholar"
-        elif counts.get("park", 0) < max(1, counts.get("residential", 0) // 4) and country.treasury >= 14.0:
-            desired_kind = "park"
+        kind_candidates: list[tuple[float, str]] = []
+        for k in ("farm", "residential", "commerce", "industry"):
+            d_val = float(demand.get(k, 0))
+            if d_val < 5.0:
+                continue
+            # Guardrail: don't build more industry if pollution is already elevated
+            if k == "industry" and eval_data["avg_pollution"] >= 16.0:
+                continue
+            score = d_val + style_bias.get(k, 0.0)
+            kind_candidates.append((score, k))
+        if counts.get("scholar", 0) < max(1, counts.get("residential", 0) // 2) and country.treasury >= min_reserve + 6.0:
+            kind_candidates.append((18.0 + style_bias.get("scholar", 0.0), "scholar"))
+        if civic_affordable and counts.get("park", 0) < max(1, counts.get("residential", 0) // 3):
+            kind_candidates.append((14.0 + eval_data["avg_pollution"] * 0.6 + style_bias.get("park", 0.0), "park"))
+        if civic_affordable and counts.get("granary_hub", 0) < 1 and counts.get("farm", 0) + counts.get("commerce", 0) >= 3:
+            kind_candidates.append((22.0 + style_bias.get("granary_hub", 0.0), "granary_hub"))
+        if not kind_candidates:
+            return []
+        desired_kind = weighted_top_pick(kind_candidates, rng, top_k=3, margin=18.0, temperature=10.0)
 
     if not desired_kind:
         return []
     cost = float(PLAN_TOOLS[desired_kind]["cost"])
-    if country.treasury < cost + 6.0:
+    if country.treasury < cost + (4.0 if food_crisis else min_reserve * 0.7):
         return []
 
-    # Smart SimCity placement heuristic
-    def score_tile(pt: tuple[int, int]) -> tuple[float, int, int]:
+    # Guardrail 5: Spatial safety filters before picking a tile
+    safe_tiles = list(road_ready)
+    if desired_kind == "industry":
+        away_from_res = [
+            pt for pt in safe_tiles
+            if not any(cells[ny][nx] == "residential" for nx, ny in _ortho(pt[0], pt[1]))
+        ]
+        if away_from_res:
+            safe_tiles = away_from_res
+        else:
+            # Don't drop an industry directly onto a residential neighbor if we can avoid it
+            return []
+    elif desired_kind == "residential":
+        clean_tiles = [pt for pt in safe_tiles if poll[pt[1]][pt[0]] < 26.0]
+        if clean_tiles:
+            safe_tiles = clean_tiles
+
+    def score_tile(pt: tuple[int, int]) -> float:
         x, y = pt
         dist_center = abs(x - 4) + abs(y - 4)
         nbs = [cells[ny][nx] for nx, ny in _ortho(x, y)]
         near_water = any(terrain[ny][nx] == "water" for nx, ny in _ortho(x, y))
         p_val = poll[y][x]
         if desired_kind == "residential":
-            s = -p_val * 2.5 + (8.0 if near_water else 0.0) + sum(4.0 for k in nbs if k in {"park", "residential"}) - dist_center * 1.2
-        elif desired_kind == "industry":
+            return -p_val * 2.6 + (8.0 if near_water else 0.0) + sum(4.0 for k in nbs if k in {"park", "residential"}) - dist_center * 1.1
+        if desired_kind == "industry":
             near_res = sum(1 for k in nbs if k == "residential")
             near_ind = sum(1 for k in nbs if k == "industry")
-            s = dist_center * 2.5 + near_ind * 6.0 - near_res * 18.0
-        elif desired_kind == "commerce":
+            return dist_center * 2.5 + near_ind * 6.0 - near_res * 22.0
+        if desired_kind == "commerce":
             near_res = sum(1 for k in nbs if k == "residential")
-            s = -dist_center * 2.0 + near_res * 5.0 - p_val * 0.5
-        elif desired_kind == "farm":
-            s = (12.0 if near_water else 0.0) + dist_center * 1.2 - p_val * 1.5
-        elif desired_kind == "park":
+            return -dist_center * 1.8 + near_res * 5.0 - p_val * 0.5
+        if desired_kind == "farm":
+            return (12.0 if near_water else 0.0) + dist_center * 1.2 - p_val * 1.6
+        if desired_kind == "park":
             near_res = sum(1 for k in nbs if k == "residential")
-            s = p_val * 1.4 + near_res * 8.0 - dist_center * 0.8
-        elif desired_kind == "clinic":
-            s = -hlt[y][x] + sum(5.0 for k in nbs if k == "residential") - dist_center * 0.5
-        elif desired_kind == "watch":
-            s = -sec[y][x] + sum(4.0 for k in nbs if k in {"residential", "commerce"}) - dist_center * 0.5
-        else:
-            s = -p_val + sum(4.0 for k in nbs if k in {"residential", "park"}) - dist_center * 0.8
-        return (s, -y, -x)
+            return p_val * 1.5 + near_res * 8.0 - dist_center * 0.8
+        if desired_kind == "clinic":
+            return -hlt[y][x] + sum(5.0 for k in nbs if k == "residential") - dist_center * 0.5
+        if desired_kind == "watch":
+            return -sec[y][x] + sum(4.0 for k in nbs if k in {"residential", "commerce"}) - dist_center * 0.5
+        return -p_val + sum(4.0 for k in nbs if k in {"residential", "park"}) - dist_center * 0.8
 
-    tx, ty = max(road_ready, key=score_tile)
+    scored_tiles = [(score_tile(pt), pt) for pt in safe_tiles]
+    tx, ty = weighted_top_pick(scored_tiles, rng, top_k=3, margin=5.0, temperature=3.0)
     return [{"x": tx, "y": ty, "kind": desired_kind}]
 
 
