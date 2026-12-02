@@ -35,24 +35,21 @@ def _pick_rebel_color(state: Any, serial: int) -> str:
 
 
 def _rebel_name(trigger_city: CityState, parent: CountryState, state: Any) -> str:
+    from core.names import pick_rebel_country_name
     from core.society import era_info
 
     tech_min = min(parent.technology.values()) if parent.technology else 1
     era_idx = int(era_info(state.config, tech_min, state.start_era_index).get("index", 1))
-    if "gunpowder" in getattr(parent, "known_techs", ()) or era_idx >= 7:
-        suffix = "共和国"
-    elif era_idx >= 5:
-        suffix = "自由领"
-    else:
-        suffix = "独立邦"
-    base = trigger_city.name.rstrip("城邦") or trigger_city.name
+    if "gunpowder" in getattr(parent, "known_techs", ()):
+        era_idx = max(era_idx, 7)
     existing = {c.name for c in state.countries.values()} | set(getattr(state, "country_names", {}).values())
-    candidate = f"{base}{suffix}"
-    idx = 2
-    while candidate in existing:
-        candidate = f"{base}{suffix}{idx}"
-        idx += 1
-    return candidate
+    return pick_rebel_country_name(
+        trigger_city.name,
+        era_idx,
+        used=existing,
+        seed=int(getattr(state, "seed", 0) or 0),
+        serial=int(getattr(state, "next_secession_number", 1) or 1),
+    )
 
 
 def update_provincial_unrest(state: Any) -> list[dict[str, Any]]:

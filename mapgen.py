@@ -31,10 +31,10 @@ ARCHETYPES = {
     "semiarid": "河岸王权",
 }
 DEFAULT_COUNTRIES = [
-    {"name": "国家A", "color": "#e7b45f", "archetype": "river_valley", "population": 37000},
-    {"name": "国家B", "color": "#63b1c9", "archetype": "maritime", "population": 21000},
-    {"name": "国家C", "color": "#d97f75", "archetype": "highland", "population": 15500},
-    {"name": "国家D", "color": "#b98bcb", "archetype": "semiarid", "population": 28000},
+    {"name": "苏美兰城邦", "color": "#e7b45f", "archetype": "river_valley", "population": 37000},
+    {"name": "腓尼基商盟", "color": "#63b1c9", "archetype": "maritime", "population": 21000},
+    {"name": "赫梯山国", "color": "#d97f75", "archetype": "highland", "population": 15500},
+    {"name": "巴比伦王权", "color": "#b98bcb", "archetype": "semiarid", "population": 28000},
 ]
 CORE_TILES = 16
 
@@ -47,17 +47,25 @@ def country_ids(count: int) -> list[str]:
 
 
 def normalize_countries(countries: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    from core.names import pick_country_name
+
     if countries is None:
         return [dict(item) for item in DEFAULT_COUNTRIES]
     if not 2 <= len(countries) <= 12:
         raise ValueError("2-12 countries are required")
     normalized = []
     seen_colors = set()
+    seen_names = set()
     for index, source in enumerate(countries):
         base = DEFAULT_COUNTRIES[index % len(DEFAULT_COUNTRIES)]
-        name = str(source.get("name") or f"国家{chr(ord('A') + index)}").strip()
-        color = str(source.get("color") or COUNTRY_PALETTE[index % len(COUNTRY_PALETTE)]).strip()
         archetype = source.get("archetype", base["archetype"])
+        raw_name = str(source.get("name") or "").strip()
+        if not raw_name or (len(raw_name) == 3 and raw_name.startswith("国家") and "A" <= raw_name[2] <= "Z"):
+            name = pick_country_name(archetype, used=seen_names, seed=2000, index=index)
+        else:
+            name = raw_name
+        seen_names.add(name)
+        color = str(source.get("color") or COUNTRY_PALETTE[index % len(COUNTRY_PALETTE)]).strip()
         population = int(source.get("population", base["population"]))
         if not 1 <= len(name) <= 24:
             raise ValueError("country name must contain 1-24 characters")

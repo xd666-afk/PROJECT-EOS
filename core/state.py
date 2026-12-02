@@ -21,6 +21,7 @@ from core.content import (
 )
 from core.movement import march_days
 from core.flags import generate_flag, validate_flag
+from core.names import pick_army_name
 
 import sys
 
@@ -327,6 +328,7 @@ class ArmyState:
     stall: str = ""
     raised: int = 0
     stall_notices: dict[str, int] = field(default_factory=dict)
+    name: str = ""
 
     @property
     def strength(self) -> int:
@@ -335,6 +337,7 @@ class ArmyState:
     def to_dict(self) -> dict[str, Any]:
         return {
             "army_id": self.army_id,
+            **({"name": self.name} if self.name else {}),
             "tile": list(self.tile) if self.tile else None,
             "units": dict(self.units),
             "recruiting": self.recruiting,
@@ -361,6 +364,7 @@ class ArmyState:
             raised=max(0, int(data.get("raised", 0) or 0)),
             stall_notices={str(code): int(day)
                            for code, day in (data.get("stall_notices") or {}).items()},
+            name=str(data.get("name", "") or ""),
         )
 
 
@@ -383,14 +387,26 @@ def march_payload(order: MarchOrder | None, config: dict[str, Any]) -> dict[str,
     }
 
 
+def _army_serial_from_id(army_id: str) -> int:
+    tail = str(army_id).rsplit("-A", 1)[-1]
+    return int(tail) if tail.isdigit() else 1
+
+
 def army_payload(army: ArmyState, country: "CountryState",
                  config: dict[str, Any]) -> dict[str, Any]:
     """One army the way the AI and the dashboard read it: where, what, and what it raises."""
     on_camp = army.tile is not None and country.buildings.get(army.tile) == "BARRACKS"
     served = on_camp and camp_garrison(country, army.tile, config) is army
     unit_id = barracks_target(country, army, config) if served else None
+    display_name = army.name or pick_army_name(
+        country.country_id,
+        _army_serial_from_id(army.army_id),
+        army.units,
+        used={other.name for other in country.armies if other is not army and other.name},
+    )
     return {
         "army_id": army.army_id,
+        "name": display_name,
         "tile": list(army.tile) if army.tile else None,
         "units": dict(army.units),
         "strength": army.strength,
@@ -912,14 +928,21 @@ class CountryState:
 
     def new_army(self, tile: tuple[int, int] | None = None,
                  units: dict[str, int] | None = None, recruiting: bool = False,
-                 preferred_unit: str | None = None) -> ArmyState:
+                 preferred_unit: str | None = None, name: str | None = None) -> ArmyState:
         self.army_serial += 1
+        chosen_name = str(name or "").strip() or pick_army_name(
+            self.country_id,
+            self.army_serial,
+            units,
+            used={existing.name for existing in self.armies if existing.name},
+        )
         army = ArmyState(
             army_id=f"{self.country_id}-A{self.army_serial}",
             tile=tile,
             units=dict(units or {}),
             recruiting=recruiting,
             preferred_unit=preferred_unit,
+            name=chosen_name,
         )
         self.armies.append(army)
         return army
@@ -1573,6 +1596,8 @@ class GameState:
         countries = {key: value.to_dict() for key, value in self.countries.items()}
         for country in countries.values():
             country.pop("flag", None)
+            for army in country.get("armies", ()):
+                army.pop("name", None)
         dynamic = {
             "day_index": self.day_index,
             "time_unit": self.time_unit,

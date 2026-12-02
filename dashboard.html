@@ -2694,13 +2694,34 @@ function drawStockWarnings(scale){
     ctx.textAlign='center';ctx.fillText('!',x+.6,y-.6);ctx.restore();
   }
 }
+function armyLabel(armyOrId,cidHint=null){
+  if(!armyOrId)return '无';
+  if(typeof armyOrId==='object'){
+    if(armyOrId.name)return armyOrId.name;
+    armyOrId=armyOrId.army_id;
+  }
+  const id=String(armyOrId||'');
+  if(!id)return '无';
+  if(STATE?.countries){
+    if(cidHint&&STATE.countries[cidHint]){
+      const hit=(STATE.countries[cidHint].armies||[]).find(a=>a.army_id===id);
+      if(hit?.name)return hit.name;
+    }
+    for(const c of Object.values(STATE.countries)){
+      const hit=(c.armies||[]).find(a=>a.army_id===id);
+      if(hit?.name)return hit.name;
+    }
+  }
+  const m=id.match(/-A(\d+)$/);
+  return m?`第${m[1]}军团`:id;
+}
 function pickMapArmy(coord){
   const cid=STATE?.player_country||selectedCountry,c=STATE?.countries?.[cid];
   const rows=(c?.armies||[]).filter(a=>a.strength>0&&a.tile?.[0]===coord[0]&&a.tile?.[1]===coord[1]);
   if(!rows.length)return;
   const at=rows.findIndex(a=>a.army_id===selectedArmy);
   selectedArmy=rows[(at+1)%rows.length].army_id;inspectorMode='orders';
-  showToast(`已选中 ${selectedArmy}；点击目的地查看路线和抵达时间`);
+  showToast(`已选中 ${armyLabel(selectedArmy,cid)}；点击目的地查看路线和抵达时间`);
 }
 function drawOrderPreview(scale){
   if(!STATE||!selectedTile||!selectedArmy)return;
@@ -2710,7 +2731,7 @@ function drawOrderPreview(scale){
   ctx.save();ctx.strokeStyle='#ffe2a0';ctx.lineWidth=Math.max(.1,2/scale);ctx.setLineDash([.3,.23]);
   ctx.beginPath();row.route.forEach((c,i)=>i?ctx.lineTo(cx(c),cy(c)):ctx.moveTo(cx(c),cy(c)));ctx.stroke();
   ctx.setLineDash([]);ctx.font=`600 ${Math.max(.4,11/scale)}px system-ui`;ctx.textAlign='center';
-  const x=cx(selectedTile),y=cy(selectedTile)-.8,text=`${selectedArmy} · ${row.days} 个月 · ${fmtNum(row.cost,2)} 成本`;
+  const x=cx(selectedTile),y=cy(selectedTile)-.8,text=`${armyLabel(selectedArmy)} · ${row.days} 个月 · ${fmtNum(row.cost,2)} 成本`;
   const width=ctx.measureText(text).width+.6;ctx.fillStyle='#102a32';ctx.fillRect(x-width/2,y-.5,width,.7);
   ctx.fillStyle='#ffe2a0';ctx.fillText(text,x,y);ctx.restore();
 }
@@ -2732,7 +2753,7 @@ function renderObjectNavigator(){
   if(document.activeElement!==picker){picker.innerHTML=livePolities().map(p=>`<option value="${p.id}" ${p.id===selectedCountry?'selected':''}>${esc(p.name)}</option>`).join('');}
   $('viewStatus').textContent=STATE.player_country?`正在治理 ${countryMeta(STATE.player_country)?.name||STATE.player_country} · ${selectedCountry===STATE.player_country?'本国视角':'查看其他国家'}`:'观战中 · 接管后可下达操作';
   const c=STATE.countries[selectedCountry];
-  $('objectArmies').innerHTML=(c?.armies||[]).filter(a=>a.strength>0).map(a=>`<button class="object-row" data-nav-army="${a.army_id}"><b>${esc(a.army_id)} · ${a.strength} 支</b><small>${a.march?`在途 · 剩余 ${a.march.days_left} 个月`:'待命 · 点击定位并选择'}</small></button>`).join('')||'<div class="inspector-empty">尚无已编成军队。<button data-open-recruit>前往募兵</button></div>';
+  $('objectArmies').innerHTML=(c?.armies||[]).filter(a=>a.strength>0).map(a=>`<button class="object-row" data-nav-army="${a.army_id}"><b>${esc(armyLabel(a,selectedCountry))} · ${a.strength} 支</b><small>${a.march?`在途 · 剩余 ${a.march.days_left} 个月`:'待命 · 点击定位并选择'}</small></button>`).join('')||'<div class="inspector-empty">尚无已编成军队。<button data-open-recruit>前往募兵</button></div>';
   $('worldSupply').hidden=objectTab!=='cities';$('objectArmies').hidden=objectTab!=='armies';
   $('worldThreats').hidden=objectTab!=='tasks'||!threatRows().length;
   $('activities').hidden=objectTab!=='tasks';$('activities').previousElementSibling.hidden=objectTab!=='tasks';
@@ -3106,7 +3127,7 @@ function routDoomed(row){return !!row&&!!row.rout&&row.rout.garrison&&row.rout.g
 function threatCard(row){
   const undefended=row.defenders<=0;
   return `<button class="threat-card${row.capital?' critical':''}" data-threat="${row.tile.col},${row.tile.row}">
-    <b>${esc(row.attacker_name||row.attacker)}</b> ${esc(row.army_id)} · ${row.strength} 人${row.purpose==='ATTACK'?' 进攻':' 行军'}
+    <b>${esc(row.attacker_name||row.attacker)}</b> ${esc(armyLabel(row.army_id,row.attacker))} · ${row.strength} 人${row.purpose==='ATTACK'?' 进攻':' 行军'}
     <small>→ ${esc(threatWhere(row))}</small>
     <small>${undefended?'该处没有我方守军':`我方到场 ${row.defenders} 支`} · 对方抵达预计只折 ${fmtNum(row.attacker_loss,0)} 人</small>
     ${routDoomed(row)?'<span class="key-state missing">守军败则全歼（兵营在此）</span>':''}
@@ -3231,7 +3252,7 @@ function garrisonRow(army){
   const roster=Object.entries(army.units||{}).map(([u,n])=>`${unitName(u)}×${n}`).join('、')||'空编';
   const status=army.march?'在途行军':(army.strength>0?(army.recruiting?'募兵中':'待命'):'未编成');
   return `<div class="garrison-row${own?' me':''}"><i style="background:${countryColor(id)}"></i>
-    <div><b style="color:${countryColor(id)}">${esc(countryMeta(id)?.name||id)} · ${esc(army.army_id)}</b>
+    <div><b style="color:${countryColor(id)}">${esc(countryMeta(id)?.name||id)} · ${esc(armyLabel(army,id))}</b>
     <small>${army.strength} 支 · 战力 ${fmtNum(army.power,2)} · ${esc(roster)} · ${status}${army.barracks?' · 驻兵营':''}</small></div>
     ${own?`<button data-pick-army="${esc(army.army_id)}" class="key-state ${selectedArmy===army.army_id?'ok':'missing'}">${selectedArmy===army.army_id?'已选为下令对象':'选为下令对象'}</button>`:''}</div>`;
 }
@@ -3331,7 +3352,7 @@ function barracksPanel(report,options,isPlayer){
     <div class="camp-head">
       <div><b>兵营 ${where}</b>
         <small>${report.army_id
-          ?`${esc(report.army_id)} 在此领饷，练「${esc(report.label)}」· 累计练成 ${report.raised} 支`
+          ?`${esc(armyLabel(report.army_id,selectedCountry))} 在此领饷，练「${esc(report.label)}」· 累计练成 ${report.raised} 支`
           : '这一格的军饷账本上没有军队：把一支待命军队行军至此才会开始练兵'}</small></div>
       ${isPlayer&&report.army_id
         ?`<button data-camp-toggle="${esc(report.army_id)}" data-on="${report.recruiting?0:1}">${report.recruiting?'停募':'开募'}</button>`:''}</div>
@@ -3453,7 +3474,7 @@ function tileStrikeCard(tile,price){
       :(row.reachable
         ?`行军 ${row.days} 个月 · ${fmtNum(row.cost,2)} 成本${row.expedition?' · 远征过境':''} → 落脚 (${row.march_target.col},${row.march_target.row})，抵达当月${center?'开围城账':'开战'}`
         :(center?`走不进这座城的封锁圈：先从边缘把圈里的一格夺下来`:'没有一条命令能走到这一格旁：先把军队分段调上前线'));
-    return `<div class="build-option row"><div><b>${esc(row.army_id)}</b><small>${where}</small>
+    return `<div class="build-option row"><div><b>${esc(armyLabel(row.army_id,STATE.player_country))}</b><small>${where}</small>
       <small class="mut">到场 ${row.mass} 支 · 战力系数 ${fmtNum(row.mass_share,2)}</small>${routStrikeLine(row.rout)}</div>
       <button data-strike="${esc(row.army_id)}" ${row.reachable?'':'disabled'}>${
         center?(row.can_attack?'用这支军队开围':'开赴封锁圈'):row.can_attack?'用这支军队攻打':'开赴并攻打'}</button></div>`;
@@ -3502,7 +3523,7 @@ function tileMarchCard(tile,price){
   const cap=Number(frame.cap)||0;
   const body=rows.map(row=>{
     const key=row.army_id===selectedArmy?'<span class="key-state ok">下令对象</span>':'';
-    return `<div class="build-option row"><div><b>${esc(row.army_id)} ${key}</b>
+    return `<div class="build-option row"><div><b>${esc(armyLabel(row.army_id,STATE.player_country))} ${key}</b>
       <small>${marchRowLine(row,cap)}</small>
       <small class="mut">${row.strength} 支${row.expedition?' · 远征过境（沿途经过别国领土）':''}</small></div>
       ${marchRowButton(row)}</div>`;
@@ -3518,7 +3539,7 @@ function fieldStrikeRow(frame,row,tile){
       :'没有一条命令能走到这顶营帐旁：先把军队分段调上前线');
   const key=row.army_id===selectedArmy?'<span class="key-state ok">下令对象</span>':'';
   const guard=row.unopposed?'对方营里没有军队接战':`对方到场 ${Number(row.guards)||0} 支`;
-  return `<div class="build-option row"><div><b>${esc(row.army_id)} ${key}</b><small>${where}</small>
+  return `<div class="build-option row"><div><b>${esc(armyLabel(row.army_id,STATE.player_country))} ${key}</b><small>${where}</small>
     <small class="mut">我方到场 ${row.mass} 支 · 战力系数 ${fmtNum(row.mass_share,2)} · ${guard} · 攻方折 ${fmtInt(row.attacker_loss)} 人 · 守方折 ${fmtInt(row.defender_loss)} 人</small>
     ${routStrikeLine(row.rout)}</div>
     <button data-field-strike="${esc(row.army_id)}" data-field-target="${esc(frame.target)}" ${row.reachable?'':'disabled'}>${
@@ -3922,22 +3943,22 @@ function formatEvent(e){
     case 'city_founded':return[d,`<b>${esc(e.country_id)}</b> 建立新城 ${esc(e.name)}，迁入 ${e.population} 人`,'build'];
     case 'city_focus_changed':return[d,`<b>${esc(e.country_id)}</b> 将 ${esc(e.city_id)} 调整为 ${esc(e.focus)} 方针`,'research'];
     case 'army_recruited':return[d,`<b>${esc(e.country_id)}</b> 招募 ${e.amount} 支「${esc(unitName(e.unit))}」，军势 ${e.strength}`,'action'];
-    case 'march_ordered':return[d,`<b>${esc(e.country_id)} · ${esc(e.army_id)}</b> ${e.purpose==='ATTACK'?`向 <b>${esc(e.target)}</b> 的 (${e.objective?.col},${e.objective?.row}) 进攻`:`行军至 (${e.tile.col},${e.tile.row})`} · ${e.tiles} 段 / 成本 ${fmtNum(e.cost,1)} / ${e.days} 个月${e.expedition?' · 远征过境':''}`,'action'];
-    case 'army_arrived':return[d,`<b>${esc(e.country_id)} · ${esc(e.army_id)}</b> 抵达 (${e.tile.col},${e.tile.row})${e.fought?'，当月开战':e.reason?` · ${esc(e.reason)}`:''}`,'action'];
-    case 'march_cancelled':return[d,`<b>${esc(e.country_id)} · ${esc(e.army_id)}</b> 中止行军：${esc(e.reason)}`,'hazard'];
-    case 'barracks_recruit':return[d,`<b>${esc(e.country_id)} · ${esc(e.army_id)}</b> 兵营 (${e.tile.col},${e.tile.row}) 练出 1 支「${esc(unitName(e.unit))}」，军势 ${e.strength}`,'action'];
-    case 'barracks_stalled':return[d,`<b>${esc(e.country_id)} · ${esc(e.army_id||'兵营')}</b> 兵营 (${e.tile.col},${e.tile.row}) 练不出「${esc(unitName(e.unit))}」：${esc(e.reason)}（进度 ${fmtNum(e.progress,1)} · 月饷 ${fmtNum(e.wage,2)}）`,'hazard'];
-    case 'recruiting_changed':return[d,`<b>${esc(e.country_id)} · ${esc(e.army_id)}</b> ${e.recruiting?'开启':'暂停'}兵营募兵`,'action'];
-    case 'recruit_unit_changed':return[d,`<b>${esc(e.country_id)} · ${esc(e.army_id)}</b> 练兵目标改为「${esc(unitName(e.unit))}」`,'action'];
-    case 'army_desertion':return[d,`<b>${esc(e.country_id)} · ${esc(e.army_id)}</b> 军饷不足，遣散「${esc(unitName(e.unit))}」，军势降至 ${e.strength}`,'hazard'];
-    case 'war_declared':return[d,`<b>${esc(e.attacker)}</b> 向 <b>${esc(e.defender)}</b> 宣战`,'hazard'];
+    case 'march_ordered':return[d,`<b>${esc(countryMeta(e.country_id)?.name||e.country_id)} · ${esc(armyLabel(e.army_id,e.country_id))}</b> ${e.purpose==='ATTACK'?`向 <b>${esc(countryMeta(e.target)?.name||e.target)}</b> 的 (${e.objective?.col},${e.objective?.row}) 进攻`:`行军至 (${e.tile.col},${e.tile.row})`} · ${e.tiles} 段 / 成本 ${fmtNum(e.cost,1)} / ${e.days} 个月${e.expedition?' · 远征过境':''}`,'action'];
+    case 'army_arrived':return[d,`<b>${esc(countryMeta(e.country_id)?.name||e.country_id)} · ${esc(armyLabel(e.army_id,e.country_id))}</b> 抵达 (${e.tile.col},${e.tile.row})${e.fought?'，当月开战':e.reason?` · ${esc(e.reason)}`:''}`,'action'];
+    case 'march_cancelled':return[d,`<b>${esc(countryMeta(e.country_id)?.name||e.country_id)} · ${esc(armyLabel(e.army_id,e.country_id))}</b> 中止行军：${esc(e.reason)}`,'hazard'];
+    case 'barracks_recruit':return[d,`<b>${esc(countryMeta(e.country_id)?.name||e.country_id)} · ${esc(armyLabel(e.army_id,e.country_id))}</b> 兵营 (${e.tile.col},${e.tile.row}) 练出 1 支「${esc(unitName(e.unit))}」，军势 ${e.strength}`,'action'];
+    case 'barracks_stalled':return[d,`<b>${esc(countryMeta(e.country_id)?.name||e.country_id)} · ${esc(e.army_id?armyLabel(e.army_id,e.country_id):'兵营')}</b> 兵营 (${e.tile.col},${e.tile.row}) 练不出「${esc(unitName(e.unit))}」：${esc(e.reason)}（进度 ${fmtNum(e.progress,1)} · 月饷 ${fmtNum(e.wage,2)}）`,'hazard'];
+    case 'recruiting_changed':return[d,`<b>${esc(countryMeta(e.country_id)?.name||e.country_id)} · ${esc(armyLabel(e.army_id,e.country_id))}</b> ${e.recruiting?'开启':'暂停'}兵营募兵`,'action'];
+    case 'recruit_unit_changed':return[d,`<b>${esc(countryMeta(e.country_id)?.name||e.country_id)} · ${esc(armyLabel(e.army_id,e.country_id))}</b> 练兵目标改为「${esc(unitName(e.unit))}」`,'action'];
+    case 'army_desertion':return[d,`<b>${esc(countryMeta(e.country_id)?.name||e.country_id)} · ${esc(armyLabel(e.army_id,e.country_id))}</b> 军饷不足，遣散「${esc(unitName(e.unit))}」，军势降至 ${e.strength}`,'hazard'];
+    case 'war_declared':return[d,`<b>${esc(countryMeta(e.attacker)?.name||e.attacker)}</b> 向 <b>${esc(countryMeta(e.defender)?.name||e.defender)}</b> 宣战`,'hazard'];
     case 'battle':{
       const ground=BIOME_NAMES[e.biome]||'边境';
       const levy=e.tribute?` · 夺其${esc(e.tribute.label)}，此后 ${e.tribute.days} 月抽其收入 ${(e.tribute.share*100).toFixed(0)}%`:'';
-      return[d,`<b>${esc(e.attacker)} · ${esc(e.attacker_army||'')}</b> 攻 ${esc(fmtNum(e.attacker_power,1))} vs <b>${esc(e.defender)}</b> 守 ${esc(fmtNum(e.defender_power,1))}（${esc(ground)}${e.expedition?' · 远征':''}）${e.captured?`，夺下城池地块 (${e.tile.col},${e.tile.row})`:e.field?'，野战：这一格不属对方，未易主':''}${levy} · 攻方 ${esc(unitLossText(e.attacker_units))}｜守方 ${esc(unitLossText(e.defender_units))}${routEventLine(e.rout)}`,'hazard'];
+      return[d,`<b>${esc(countryMeta(e.attacker)?.name||e.attacker)} · ${esc(e.attacker_army?armyLabel(e.attacker_army,e.attacker):'')}</b> 攻 ${esc(fmtNum(e.attacker_power,1))} vs <b>${esc(countryMeta(e.defender)?.name||e.defender)}</b> 守 ${esc(fmtNum(e.defender_power,1))}（${esc(ground)}${e.expedition?' · 远征':''}）${e.captured?`，夺下城池地块 (${e.tile.col},${e.tile.row})`:e.field?'，野战：这一格不属对方，未易主':''}${levy} · 攻方 ${esc(unitLossText(e.attacker_units))}｜守方 ${esc(unitLossText(e.defender_units))}${routEventLine(e.rout)}`,'hazard'];
     }
-    case 'siege_started':case 'siege_joined':return[d,`<b>${esc(e.attacker)} · ${esc(e.army_id)}</b> ${e.type==='siege_joined'?'加入':'围住'} <b>${esc(e.city)}</b>（${esc(e.defender)}）：圈中 ${e.armies.length} 支 · ${e.walls?'城墙加厚守方':'中心格尚无城墙'} · ${e.days_left==null?'暂无兵力推进':(e.days_left<=0?'当月城破':`约 ${e.days_left} 月城破`)}`,'hazard'];
-    case 'siege_refused':return[d,`<b>${esc(e.country_id)} · ${esc(e.army_id)}</b> 的围城令被拒：${esc(e.city_id)} 同时只能被一方围住（现为 <b>${esc(e.attacker)}</b>）`,'action'];
+    case 'siege_started':case 'siege_joined':return[d,`<b>${esc(countryMeta(e.attacker)?.name||e.attacker)} · ${esc(armyLabel(e.army_id,e.attacker))}</b> ${e.type==='siege_joined'?'加入':'围住'} <b>${esc(e.city)}</b>（${esc(countryMeta(e.defender)?.name||e.defender)}）：圈中 ${e.armies.length} 支 · ${e.walls?'城墙加厚守方':'中心格尚无城墙'} · ${e.days_left==null?'暂无兵力推进':(e.days_left<=0?'当月城破':`约 ${e.days_left} 月城破`)}`,'hazard'];
+    case 'siege_refused':return[d,`<b>${esc(countryMeta(e.country_id)?.name||e.country_id)} · ${esc(armyLabel(e.army_id,e.country_id))}</b> 的围城令被拒：${esc(e.city_id)} 同时只能被一方围住（现为 <b>${esc(countryMeta(e.attacker)?.name||e.attacker)}</b>）`,'action'];
     case 'siege_lifted':return[d,`<b>${esc(e.city)}</b> 围城解除：${({'peace':'停战生效','ring_empty':'封锁圈已空','captured':'城破易主'})[e.reason]||esc(e.reason)} · 进度停在 ${fmtNum(e.progress,2)}`,'trade'];
     case 'city_fallen':return[d,`<b>${esc(e.city)}</b> 城破易主：<b>${esc(e.defender)}</b> → <b>${esc(e.attacker)}</b> · ${e.tiles} 格城域 / ${fmtInt(e.population)} 人 / ${esc((e.buildings||[]).map(b=>BUILD_NAMES[b]||b).join('、')||'无设施')}${(e.tribute||[]).length?` · 此后抽其 ${(e.tribute[0].share*100).toFixed(0)}% 月收入`:''} · ${esc(e.defender)} 稳定降至 ${fmtNum(e.stability,0)}`,'hazard'];
     case 'realm_annexed':return[d,`<b>${esc(e.attacker)}</b> 吞并 <b>${esc(e.name)}</b>：都城一破整国散架，${e.tiles} 格领土 / ${(e.cities||[]).length} 座城 / ${fmtInt(e.population)} 人 / ${esc((e.buildings||[]).map(b=>BUILD_NAMES[b]||b).join('、')||'无设施')}整建制易主，抄走财政 ${fmtNum(e.treasury,1)} · 粮草 ${fmtNum(e.food,1)}，其 ${e.armies} 支军队随国消散 · <b>${esc(e.name)}</b> 已不在这张地图上`,'hazard'];
@@ -4847,10 +4868,17 @@ $('setupCountries').addEventListener('click',async event=>{
     finally{button.disabled=false;}
   }
 });
+let setupNamePool=null;
+function pickPoolCountryName(archetype,usedNames){
+  const pool=setupNamePool?.country_names||{};
+  const candidates=[...(pool[archetype]||[]),...(pool.general||[]),...Object.values(pool).flat()];
+  const fresh=candidates.find(n=>n&&!usedNames.has(n));
+  return fresh||`新纪元邦${usedNames.size+1}`;
+}
 async function openNewWorld(){
   try{
     const r=await fetch('/api/setup');const data=monthlyView(await r.json());
-    flagCatalog=data.flag_catalog;
+    flagCatalog=data.flag_catalog;setupNamePool=data.name_pool||null;
     setupArchetypes=data.archetypes||{};setupDefaults=data.countries||[];setupCoreTiles=data.core_tiles||16;
     setupMapSizes=data.map_sizes||[];
     if(setupMapSizes.length)$('worldMapSize').innerHTML=setupMapSizes.map(size=>`<option value="${esc(size.id)}" ${size.id===(data.default_map_size||'small')?'selected':''}>${esc(size.label)} · ${size.width} × ${size.height}${size.id===(data.default_map_size||'small')?'（默认）':''}</option>`).join('');
@@ -4882,7 +4910,8 @@ $('addCountryBtn').onclick=()=>{
   const base=setupDefaults[defaults.length%Math.max(1,setupDefaults.length)]||{archetype:'river_valley',population:20000};
   const used=new Set(defaults.map(c=>c.color.toLowerCase()));
   const color=SETUP_PALETTE.find(c=>!used.has(c.toLowerCase()))||'#'+Math.floor(Math.random()*0xffffff).toString(16).padStart(6,'0');
-  const extra={name:`国家${String.fromCharCode(65+defaults.length)}`,color,archetype:base.archetype,population:base.population};
+  const usedNames=new Set(defaults.map(c=>c.name));
+  const extra={name:pickPoolCountryName(base.archetype,usedNames),color,archetype:base.archetype,population:base.population};
   $('setupCountries').insertAdjacentHTML('beforeend',setupCountryRow(extra,defaults.length));
   const addedRow=$('setupCountries').lastElementChild;
   updateSetupFlag(addedRow,{base_color:color,layers:[]},false);
@@ -6112,7 +6141,7 @@ function renderMilitary(){
       const waitingOthers=armies.filter(a=>!a.march&&a.strength>0&&a.tile&&a.army_id!==o.army_id
         &&`${a.tile[0]},${a.tile[1]}`!==gate).length;
       return `<tr>
-        <td><b>${esc(o.army_id)}</b>${sameGate?'':'<small class="mut">另一路：打不同缺口</small>'}</td>
+        <td><b>${esc(armyLabel(o.army_id,selectedCountry))}</b>${sameGate?'':'<small class="mut">另一路：打不同缺口</small>'}</td>
         <td><b>${o.days} 个月</b><small>${fmtNum(o.cost,2)} 成本${o.expedition?' · 远征过境':''}</small></td>
         <td><small>集结 (${o.march_target?.col},${o.march_target?.row}) → 攻城 (${o.objective?.col},${o.objective?.row})</small>
           <small class="mut">到场 ${o.mass||1} 支 · 战力系数 ${fmtNum(o.mass_share||1,2)}</small></td>
@@ -6129,18 +6158,18 @@ function renderMilitary(){
       return `<tr${held?' class="dim"':''}>
         <td><b>${esc(r.name||r.city_id)}</b><small>中心 (${r.center.col},${r.center.row}) · ${r.open?'围城账已在走':'尚未开账：按圈内军队预告'}</small>
           <small class="mut">${esc(countryMeta(id)?.name||id)} ${r.walls?'有城墙':'无城墙'} · 我方成数 ${((Number(r.share)||0)*100).toFixed(0)}%</small></td>
-        <td>${(r.armies||[]).map(a=>esc(a)).join('、')||'——'}<small class="mut">${(r.armies||[]).length} 支在圈里</small></td>
+        <td>${(r.armies||[]).map(a=>esc(armyLabel(a,selectedCountry))).join('、')||'——'}<small class="mut">${(r.armies||[]).length} 支在圈里</small></td>
         <td><div class="bar"><i style="width:${pct}%"></i></div><small>${fmtNum(r.progress,2)} / ${fmtNum(threshold,2)}</small></td>
         <td>${held?`<span class="key-state missing">被 ${esc(countryMeta(r.taken_by)?.name||r.taken_by)} 抢先围住</span>`
           :`<b>${r.days_left==null?'圈内暂无兵力':(r.days_left<=0?'当月城破':`${r.days_left} 月城破`)}</b>`}</td>
-        <td>${isPlayer&&!held?(r.armies||[]).map(a=>`<button data-siege-city="${id}" data-army="${esc(a)}" data-center="${r.center.col},${r.center.row}">令 ${esc(a)} 开围</button>`).join(''):''}</td></tr>`;
+        <td>${isPlayer&&!held?(r.armies||[]).map(a=>`<button data-siege-city="${id}" data-army="${esc(a)}" data-center="${r.center.col},${r.center.row}">令 ${esc(armyLabel(a,selectedCountry))} 开围</button>`).join(''):''}</td></tr>`;
     }).join('');
     const marchBody=marches.map(r=>{
       const stuck=r.days_left==null;
       return `<tr>
         <td><b>${esc(r.name||r.city_id)}</b><small>中心 (${r.center.col},${r.center.row}) · ${r.walls?'有城墙':'无城墙'}</small>
           <small class="mut">尚未开账：我方成数 ${((Number(r.share)||0)*100).toFixed(0)}%</small></td>
-        <td><b>${esc(r.army_id)}</b><small>落脚 (${r.camp?.col},${r.camp?.row})</small></td>
+        <td><b>${esc(armyLabel(r.army_id,selectedCountry))}</b><small>落脚 (${r.camp?.col},${r.camp?.row})</small></td>
         <td><b>${r.days} 个月</b><small>${fmtNum(r.cost,2)} 成本${r.expedition?' · 远征过境（沿途经过别国领土）':''}</small></td>
         <td>${stuck?`<span class="key-state missing">这一支单独啃不动</span>`
           :`<small>抵达后围 ${r.days_left} 月 · 全程约 ${Number(r.days)+Number(r.days_left)} 月城破</small>`}</td>
@@ -6192,7 +6221,7 @@ function renderMilitary(){
       ${info.text?`<small class="mut">路线 ${esc(info.text)}</small>`:''}
       <div class="bar"><i style="width:${walked*100}%"></i></div>`:'<span class="mut">待命，可下令</span>';
     return `<tr${a.strength>0?'':' class="dim"'}>
-      <td>${isPlayer?`<button data-army-pick="${a.army_id}" class="key-state ${a.army_id===selectedArmy?'ok':'missing'}">${a.army_id===selectedArmy?'已选':'选为下令对象'}</button>`:`<b>${esc(a.army_id)}</b>`}</td>
+      <td><b>${esc(armyLabel(a,selectedCountry))}</b>${isPlayer?`<br><button data-army-pick="${a.army_id}" class="key-state ${a.army_id===selectedArmy?'ok':'missing'}">${a.army_id===selectedArmy?'已选':'选为下令对象'}</button>`:''}</td>
       <td><b>${a.tile?`(${a.tile[0]},${a.tile[1]})`:'—'}</b>${tags}</td>
       <td><b>${a.strength} 支 · ${fmtNum(a.power,2)}</b><small>${esc(rosterText)}</small></td>
       <td>${recruit}</td>
@@ -6212,7 +6241,7 @@ function renderMilitary(){
       <div class="mil-stat"><span>兵营 / 全国编制上限</span><b>${camps} 座 · ${armyCap} 支</b></div>
       <div class="mil-stat"><span>${c.last_economy?.estimated?'本月维护估算':'上期实际维护'}</span><b>${fmtNum(c.military_upkeep,3)}</b></div>
       <div class="mil-stat"><span>战争疲劳</span><b>${fmtNum(c.war_exhaustion,1)}</b></div>
-      <div class="mil-stat"><span>下令军队</span><b>${mover?esc(mover.army_id):'无'}</b></div>
+      <div class="mil-stat"><span>下令军队</span><b>${mover?esc(armyLabel(mover,selectedCountry)):'无'}</b></div>
       <div class="mil-stat"><span>已选地块</span><b>${selected}</b></div>
       <table class="unit-table"><thead><tr><th>军队</th><th>驻地</th><th>兵力 / 战力</th><th>兵营募兵</th><th>行军</th></tr></thead>
       <tbody>${armyRows}</tbody></table>

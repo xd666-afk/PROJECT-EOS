@@ -1456,6 +1456,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/flags/catalog":
             self._json({"flag_catalog": catalog_payload()})
         elif path == "/api/setup":
+            from core.names import name_pool_payload
             from mapgen import ARCHETYPES, CORE_TILES, DEFAULT_COUNTRIES, country_ids
             from mapgen_custom import DRAFT_HEIGHT, DRAFT_WIDTH, palette
 
@@ -1468,6 +1469,7 @@ class Handler(BaseHTTPRequestHandler):
                     {**country, "flag_preview": generate_flag(2000, country_id, country["color"], country["archetype"])}
                     for country_id, country in zip(country_ids(len(DEFAULT_COUNTRIES)), DEFAULT_COUNTRIES)
                 ],
+                "name_pool": name_pool_payload(),
                 "flag_catalog": catalog_payload(),
                 "archetypes": ARCHETYPES,
                 "core_tiles": CORE_TILES,
