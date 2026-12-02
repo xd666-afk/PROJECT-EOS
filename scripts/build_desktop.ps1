@@ -8,7 +8,15 @@ try {
         $Python = "python"
     }
 
+    $running = Get-Process -Name "ProjectEos" -ErrorAction SilentlyContinue
+    if ($running) {
+        throw "ProjectEos.exe is currently running (PID: $($running.Id -join ', ')). Please close it before rebuilding."
+    }
+
     & $Python -m PyInstaller --noconfirm --clean (Join-Path $Root "packaging\project_eos.spec")
+    if ($LASTEXITCODE -ne 0) {
+        throw "PyInstaller failed with exit code $LASTEXITCODE."
+    }
 
     $ExePath = Join-Path $Root "dist\ProjectEos\ProjectEos.exe"
     if (-not (Test-Path $ExePath)) {
