@@ -550,6 +550,36 @@ class RuleEngine:
                 "city_id": city.city_id, "tile": action["tile"],
                 "previous": previous, "zone": action["zone"],
             }
+        if action_type == "SET_CITY_PLAN":
+            city = next(
+                (item for item in country.cities if item.city_id == action["city_id"]),
+                None,
+            )
+            if city is None:
+                raise ActionRejected("UNKNOWN_CITY", "城市不存在或不属于本国")
+            from core.city_plan import apply_city_plan_edits
+            try:
+                outcome = apply_city_plan_edits(
+                    city, country, action["edits"], self.state.world
+                )
+            except PermissionError as exc:
+                raise ActionRejected("INSUFFICIENT_TREASURY", str(exc)) from exc
+            except ValueError as exc:
+                raise ActionRejected("INVALID_PARAMETER", str(exc)) from exc
+            if outcome["changed"]:
+                self.state.record(
+                    "city_plan_updated",
+                    country_id=actor,
+                    city_id=city.city_id,
+                    changed=len(outcome["changed"]),
+                    total_cost=outcome["total_cost"],
+                )
+            return {
+                "city_id": city.city_id,
+                "changed": outcome["changed"],
+                "total_cost": outcome["total_cost"],
+                "treasury": round(country.treasury, 3),
+            }
         if action_type == "SET_CITY_FOCUS":
             city = next(
                 (item for item in country.cities if item.city_id == action["city_id"]),

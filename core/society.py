@@ -6,6 +6,7 @@ from collections.abc import Iterable
 import math
 from typing import Any
 
+from core.city_plan import evaluate_city_plan
 from core.state import tile_key
 from core.terrain import is_water, river_bank
 
@@ -66,7 +67,7 @@ def default_zone(center: tuple[int, int], coord: tuple[int, int], tile: dict[str
     return "farm"
 
 
-def city_housing(city, country, config: dict[str, Any]) -> float:
+def city_housing(city, country, config: dict[str, Any], world=None) -> float:
     housing = config["housing"]
     total = housing["base_capacity"] + len(city.tiles) * housing["territory_per_tile"]
     counts = Counter(
@@ -78,6 +79,8 @@ def city_housing(city, country, config: dict[str, Any]) -> float:
         total += counts.get(building, 0) * bonus
     zones = Counter(city.zones.get(coord, "unzoned") for coord in city.tiles)
     total += zones.get("residential", 0) * config["city_zones"]["residential"]["housing"]
+    plan_effects = evaluate_city_plan(city, world)["effects"]
+    total += plan_effects["housing_bonus"]
     return round(total, 2)
 
 
@@ -110,15 +113,16 @@ def zone_adjacency(city, coord: tuple[int, int], world=None) -> dict[str, float]
     return {"food": food, "mining": mining, "tax": tax, "research": research}
 
 
-def city_service_targets(city, country, config: dict[str, Any]) -> dict[str, float]:
+def city_service_targets(city, country, config: dict[str, Any], world=None) -> dict[str, float]:
     settings = config["city_services"]
     counts = Counter(
         country.buildings[coord] for coord in city.tiles if coord in country.buildings
     )
     counts["ROAD"] += sum(p in getattr(country, "roads", ()) for p in city.tiles)
     zones = Counter(city.zones.values())
+    plan_effects = evaluate_city_plan(city, world)["effects"]
     crowding = max(
-        0.0, city.population / 1000.0 - city_housing(city, country, config)
+        0.0, city.population / 1000.0 - city_housing(city, country, config, world)
     )
     industry = zones.get("industry", 0)
     security = (
@@ -129,6 +133,7 @@ def city_service_targets(city, country, config: dict[str, Any]) -> dict[str, flo
         - industry * settings["industry_security_penalty"]
         - crowding * settings["crowding_security_penalty"]
         + settings["budget_security"].get(city.budget, 0.0)
+        + plan_effects["security_delta"]
     )
     food_deficit = (
         settings["food_deficit_health_penalty"]
@@ -145,6 +150,7 @@ def city_service_targets(city, country, config: dict[str, Any]) -> dict[str, flo
         - crowding * settings["crowding_health_penalty"]
         - food_deficit
         + settings["budget_health"].get(city.budget, 0.0)
+        + plan_effects["health_delta"]
     )
     return {
         "security": round(max(5.0, min(95.0, security)), 2),
@@ -161,11 +167,12 @@ def service_status(value: float, config: dict[str, Any]) -> str:
     return "良好"
 
 
-def city_livability_target(city, country, config: dict[str, Any]) -> float:
+def city_livability_target(city, country, config: dict[str, Any], world=None) -> float:
     zones = Counter(city.zones.values())
     counts = Counter(
         country.buildings[coord] for coord in city.tiles if coord in country.buildings
     )
+    plan_effects = evaluate_city_plan(city, world)["effects"]
     target = 52.0
     target += zones.get("residential", 0) * 2.5
     target += zones.get("commerce", 0) * 1.2
@@ -179,7 +186,8 @@ def city_livability_target(city, country, config: dict[str, Any]) -> float:
     service_base = config["city_services"]["base"]
     target += (city.security - service_base) * 0.08
     target += (city.health - service_base) * 0.08
-    target -= max(0.0, city.population / 1000.0 - city_housing(city, country, config)) * 2
+    target += plan_effects["livability_delta"]
+    target -= max(0.0, city.population / 1000.0 - city_housing(city, country, config, world)) * 2
     return max(10.0, min(95.0, target))
 
 
@@ -192,7 +200,8 @@ def city_static_metrics(city, country, world, config: dict[str, Any]) -> dict[st
         food_status = "盈余"
     else:
         food_status = "缺口"
-    service_targets = city_service_targets(city, country, config)
+    service_targets = city_service_targets(city, country, config, world)
+    plan_data = evaluate_city_plan(city, world)
     settings = config["city_services"]
     governance_note = ""
     if city.managed_by == "ai" and city_need > 1e-9:
@@ -238,7 +247,7 @@ def city_static_metrics(city, country, world, config: dict[str, Any]) -> dict[st
         "population_share": round(city.population / max(country.population, 1), 4),
         "focus": city.focus,
         "focus_label": config["city_focuses"][city.focus]["label"],
-        "housing": city_housing(city, country, config),
+        "housing": city_housing(city, country, config, world),
         "tiles": len(city.tiles),
         "unrest": round(float(getattr(city, "unrest", 0.0)), 1),
         "food_potential": round(food, 2),
@@ -299,6 +308,7 @@ def city_static_metrics(city, country, world, config: dict[str, Any]) -> dict[st
         "zones": {
             tile_key(coord): city.zones.get(coord, "unzoned") for coord in city.tiles
         },
+        "plan": plan_data,
     }
 
 

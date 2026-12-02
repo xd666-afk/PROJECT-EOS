@@ -23,6 +23,7 @@ PUBLIC_ACTIONS = {
     "MILITARY",
     "SET_CITY_FOCUS",
     "SET_CITY_ZONE",
+    "SET_CITY_PLAN",
     "SET_CITY_GOVERNANCE",
     "SET_CITY_BUDGET",
 }
@@ -95,7 +96,7 @@ def validate_action(actor: str, raw: Any, config: dict[str, Any]) -> dict[str, A
     _keys(raw, {"type", "tile", "building", "from", "to", "node", "agriculture", "mining", "construction",
                 "rate", "field", "priority", "operation", "target", "offer_food",
                 "request_treasury", "proposal_id", "amount", "pact", "strength", "unit",
-                "focus", "city_id", "zone", "managed_by", "budget", "army_id", "recruiting",
+                "focus", "city_id", "zone", "edits", "managed_by", "budget", "army_id", "recruiting",
                 "project_id", "target_tier"})
 
     if action_type == "NO_OP":
@@ -198,6 +199,30 @@ def validate_action(actor: str, raw: Any, config: dict[str, Any]) -> dict[str, A
             "city_id": str(raw.get("city_id", "")),
             "tile": {"col": _integer(tile["col"], "col"), "row": _integer(tile["row"], "row")},
             "zone": raw["zone"],
+        }
+    if action_type == "SET_CITY_PLAN":
+        _keys(raw, {"type", "city_id", "edits"})
+        city_id = raw.get("city_id")
+        if not isinstance(city_id, str) or not city_id:
+            raise ActionRejected("INVALID_PARAMETER", "city_id 必须是非空字符串")
+        edits = raw.get("edits")
+        if not isinstance(edits, list) or not edits or len(edits) > 36:
+            raise ActionRejected("INVALID_PARAMETER", "edits 必须是 1~36 条规划变更")
+        normalized_edits = []
+        for item in edits:
+            if not isinstance(item, dict) or set(item) != {"x", "y", "kind"}:
+                raise ActionRejected("INVALID_PARAMETER", "每条规划变更必须仅含 x、y、kind")
+            if not isinstance(item.get("kind"), str):
+                raise ActionRejected("INVALID_PARAMETER", "kind 必须是字符串")
+            normalized_edits.append({
+                "x": _integer(item["x"], "x"),
+                "y": _integer(item["y"], "y"),
+                "kind": item["kind"],
+            })
+        return {
+            "type": action_type,
+            "city_id": city_id,
+            "edits": normalized_edits,
         }
     if action_type == "SET_CITY_FOCUS":
         _keys(raw, {"type", "city_id", "focus"})

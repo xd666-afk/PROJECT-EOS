@@ -16,7 +16,7 @@ def test_observation_is_limited_to_country_and_action_protocol():
         "PRIORITIZE_PROJECT", "PAUSE_PROJECT", "RESUME_PROJECT", "CANCEL_PROJECT", "UPGRADE_ROAD",
         "ALLOCATE_WORKERS", "SET_TAX", "SET_RESEARCH", "TRADE", "SET_POLICY",
         "SETTLE", "DIPLOMACY", "MILITARY", "SET_CITY_FOCUS", "SET_CITY_ZONE",
-        "SET_CITY_GOVERNANCE", "SET_CITY_BUDGET",
+        "SET_CITY_PLAN", "SET_CITY_GOVERNANCE", "SET_CITY_BUDGET",
     }
     assert len(observation["country"]["cities"]) == 1
     city = observation["country"]["cities"][0]

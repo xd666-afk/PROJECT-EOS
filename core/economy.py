@@ -5,6 +5,7 @@ from typing import Any
 
 import numpy as np
 
+from core.city_plan import evaluate_city_plan
 from core.society import (
     building_counts,
     city_housing,
@@ -82,6 +83,10 @@ class Economy:
         city_food_base = {city.city_id: 0.0 for city in country.cities}
         city_mining_base = {city.city_id: 0.0 for city in country.cities}
         city_tax_bonus = {city.city_id: 0.0 for city in country.cities}
+        city_plan_effects = {
+            city.city_id: evaluate_city_plan(city, self.state.world)["effects"]
+            for city in country.cities
+        }
         rural_food_base = 0.0
         focus_config = self.config["city_focuses"]
         zone_config = self.config["city_zones"]
@@ -123,14 +128,17 @@ class Economy:
                 "food": 1.0, "mining": 1.0, "tax": 1.0, "research": 1.0,
             }
             livability_factor = 0.8 + max(0, min(100, city.livability)) / 200.0 if city else 1.0
-            tile_food = food * weather_factor * road_factor * focus["food"] * zone["food"] * adjacency["food"] * livability_factor
+            plan_eff = city_plan_effects.get(city.city_id) if city else None
+            plan_food_mult = 1.0 + (plan_eff["food_bonus"] if plan_eff else 0.0)
+            plan_mining_mult = 1.0 + (plan_eff["mining_bonus"] if plan_eff else 0.0)
+            tile_food = food * weather_factor * road_factor * focus["food"] * zone["food"] * adjacency["food"] * livability_factor * plan_food_mult
             baseline_food += tile_food
             if city is not None:
                 city_food_base[city.city_id] += tile_food
                 city_tax_bonus[city.city_id] += zone["tax_bonus"] + (adjacency["tax"] - 1.0)
             else:
                 rural_food_base += tile_food
-            tile_mining = mining * road_factor * focus["mining"] * zone["mining"] * adjacency["mining"] * livability_factor
+            tile_mining = mining * road_factor * focus["mining"] * zone["mining"] * adjacency["mining"] * livability_factor * plan_mining_mult
             baseline_mining += tile_mining
             if city is not None:
                 city_mining_base[city.city_id] += tile_mining
@@ -207,7 +215,14 @@ class Economy:
             + (zone_adjacency(city_by_coord[coord], coord, self.state.world)["tax"] - 1.0 if coord in city_by_coord else 0.0)
             for coord in country.tiles
         )
-        city_tax_multiplier *= 1.0 + zone_tax_bonus
+        for city in country.cities:
+            city_tax_bonus[city.city_id] += city_plan_effects[city.city_id]["tax_bonus"]
+        plan_tax_bonus = (
+            sum(city.population * city_plan_effects[city.city_id]["tax_bonus"] for city in country.cities)
+            / population_total
+            if country.cities else 0.0
+        )
+        city_tax_multiplier *= 1.0 + zone_tax_bonus + plan_tax_bonus
         tax_income = (
             country.population * country.tax_rate
             / self.config["treasury_population_tax_divisor"]
@@ -313,6 +328,7 @@ class Economy:
             budget = budget_config.get(city.budget, budget_config["balanced"])
             service_spend = (
                 city.population / 1000.0 * service_rate * budget["service_factor"]
+                + city_plan_effects[city.city_id]["upkeep"] / 30.0
             )
             city.local_revenue = tax_share + mining_share
             city.local_upkeep = building_upkeep + service_spend
@@ -455,11 +471,18 @@ class Economy:
             ).get("research", 1.0)
             for city in country.cities
         ) / population_total
+        plan_research_bonus = (
+            sum(
+                city.population * evaluate_city_plan(city, self.state.world)["effects"]["research_bonus"]
+                for city in country.cities
+            ) / population_total
+            if country.cities else 0.0
+        )
         city_research_multiplier *= 1.0 + sum(
             zone_config.get(city_zone.get(coord, "unzoned"), zone_config["unzoned"])["research_bonus"]
             + (zone_adjacency(city_by_coord[coord], coord, self.state.world)["research"] - 1.0 if coord in city_by_coord else 0.0)
             for coord in country.tiles
-        )
+        ) + plan_research_bonus
         points = (
             self.config["base_research_points_per_day"]
             * writing_factor
@@ -573,7 +596,7 @@ class Economy:
         settings = self.config["city_services"]
         for country in self.state.countries.values():
             for city in country.cities:
-                targets = city_service_targets(city, country, self.config)
+                targets = city_service_targets(city, country, self.config, self.state.world)
                 city.security += (
                     targets["security"] - city.security
                 ) * settings["convergence"]
@@ -586,7 +609,7 @@ class Economy:
     def update_city_livability_monthly(self) -> None:
         for country in self.state.countries.values():
             for city in country.cities:
-                target = city_livability_target(city, country, self.config)
+                target = city_livability_target(city, country, self.config, self.state.world)
                 city.livability += (target - city.livability) * 0.25
                 city.livability = max(0.0, min(100.0, city.livability))
 

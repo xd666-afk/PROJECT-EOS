@@ -30,6 +30,7 @@ from agents.llm_adapter import (
 from agents.personality import normalize_personality, personality_definition, personality_label
 from agents.providers import provider_payload, resolve_simple_settings
 from agents.scheduler import AgentScheduler
+from core.city_plan import plan_tools_payload
 from core.flags import catalog_payload, generate_flag, validate_flag
 from core.messages import compose_ruler_messages, record_ruler_messages
 from core.military import Military
@@ -1366,6 +1367,7 @@ class LiveSession:
                 "city_focuses": self.simulation.state.config["city_focuses"],
                 "city_zones": self.simulation.state.config["city_zones"],
                 "city_budgets": self.simulation.state.config["city_budgets"],
+                "city_plan_tools": plan_tools_payload(),
                 "maximum_tax_rate": self.simulation.state.config["maximum_tax_rate"],
                 "diplomacy_levels": self.simulation.state.config.get("diplomacy", {}).get("levels", []),
                 "road_connection_level": self.simulation.state.road_connection_level(),

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import Counter
 
+from core.city_plan import plan_ai_step
 from core.society import city_housing
 from core.terrain import is_water
 from worldgen import neighbors
@@ -66,43 +67,48 @@ class CityManager:
                 desired_zone = self._desired_zone(
                     country, city, desired_focus, food_pressed, health_pressed
                 )
-                if desired_zone is None:
-                    continue
-                zone_counts = Counter(city.zones.values())
-                target_count = max(1, len(city.tiles) // 6)
-                if desired_zone == "farm" and food_pressed:
-                    target_count = max(target_count, len(city.tiles) // 4)
-                candidates = [
-                    coord for coord in city.tiles
-                    if coord != city.center and city.zones.get(coord) != desired_zone
-                    and not is_water(self.state.world.tile(coord))
-                ]
-                if desired_zone == "residential" and health_pressed:
-                    industry_candidates = [
-                        coord for coord in candidates
-                        if city.zones.get(coord) == "industry"
+                if desired_zone is not None:
+                    zone_counts = Counter(city.zones.values())
+                    target_count = max(1, len(city.tiles) // 6)
+                    if desired_zone == "farm" and food_pressed:
+                        target_count = max(target_count, len(city.tiles) // 4)
+                    candidates = [
+                        coord for coord in city.tiles
+                        if coord != city.center and city.zones.get(coord) != desired_zone
+                        and not is_water(self.state.world.tile(coord))
                     ]
-                    if industry_candidates:
-                        candidates = industry_candidates
-                if not candidates:
-                    continue
-                target = max(
-                    candidates,
-                    key=lambda coord: (
-                        sum(
-                            1 for neighbor in self.state.world.neighbors(*coord)
-                            if city.zones.get(neighbor) == desired_zone
-                        ),
-                        -abs(coord[0] - city.center[0]) - abs(coord[1] - city.center[1]),
-                        -coord[1], -coord[0],
-                    ),
-                )
-                engine.apply_action(country.country_id, {
-                    "type": "SET_CITY_ZONE",
-                    "city_id": city.city_id,
-                    "tile": {"col": target[0], "row": target[1]},
-                    "zone": desired_zone,
-                })
+                    if desired_zone == "residential" and health_pressed:
+                        industry_candidates = [
+                            coord for coord in candidates
+                            if city.zones.get(coord) == "industry"
+                        ]
+                        if industry_candidates:
+                            candidates = industry_candidates
+                    if candidates:
+                        target = max(
+                            candidates,
+                            key=lambda coord: (
+                                sum(
+                                    1 for neighbor in self.state.world.neighbors(*coord)
+                                    if city.zones.get(neighbor) == desired_zone
+                                ),
+                                -abs(coord[0] - city.center[0]) - abs(coord[1] - city.center[1]),
+                                -coord[1], -coord[0],
+                            ),
+                        )
+                        engine.apply_action(country.country_id, {
+                            "type": "SET_CITY_ZONE",
+                            "city_id": city.city_id,
+                            "tile": {"col": target[0], "row": target[1]},
+                            "zone": desired_zone,
+                        })
+                plan_edits = plan_ai_step(city, country, self.state.world)
+                if plan_edits:
+                    engine.apply_action(country.country_id, {
+                        "type": "SET_CITY_PLAN",
+                        "city_id": city.city_id,
+                        "edits": plan_edits,
+                    })
 
     def _desired_budget(self, country, city, personality: str = "neutral") -> str:
         low_service = min(city.security, city.health) < self.state.config[

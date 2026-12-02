@@ -184,6 +184,7 @@ class CityState:
     health: float = 55.0
     siege: dict[str, Any] | None = None
     unrest: float = 0.0
+    plan: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -216,6 +217,7 @@ class CityState:
             "health": self.health,
             "siege": dict(self.siege) if self.siege else None,
             **({"unrest": round(float(self.unrest), 4)} if float(self.unrest) > 0.0 else {}),
+            **({"plan": deepcopy(self.plan)} if self.plan is not None else {}),
         }
 
     @classmethod
@@ -250,6 +252,7 @@ class CityState:
             health=float(data.get("health", 55.0)),
             siege=data.get("siege"),
             unrest=float(data.get("unrest", 0.0)),
+            plan=deepcopy(data["plan"]) if isinstance(data.get("plan"), dict) else None,
         )
 
 

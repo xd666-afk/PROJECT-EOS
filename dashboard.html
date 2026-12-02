@@ -775,6 +775,59 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
 .road-planner{padding:12px;margin-bottom:12px;border:1px solid #b39a63;border-radius:9px;background:#233333}.road-planner h3{margin:0 0 8px;font-size:14px}.road-planner p{font-size:12px;color:#c0cfcb;line-height:1.6;margin:8px 0}.road-planner .actions{display:flex;gap:7px;flex-wrap:wrap}.road-planner small{display:block;color:#c1ac83;font-size:11px;line-height:1.5;margin-top:8px}
 @media(max-width:960px){#techModal{inset:10px;left:10px;right:10px;top:10px;bottom:10px}.research-top{grid-template-columns:1fr}}
 
+#cityModal{position:fixed;inset:18px 24px;left:24px;right:24px;top:18px;bottom:18px;width:auto;max-width:none;height:auto;z-index:80;border:1px solid #4c6f7c;border-radius:14px;background:linear-gradient(165deg,#081821f7,#0b202af7);box-shadow:0 24px 80px #000d,0 0 0 9999px rgba(2,9,13,.62);overflow:hidden}
+#cityModal .modal-card{width:100%;height:100%;padding:16px 22px 14px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+#cityModal .modal-head{position:static;padding:0 0 10px;border-bottom:1px solid var(--line);flex:none}
+#cityModal .deck-tabs{flex:none;margin:0}
+#cityGrid{flex:1;min-height:0;overflow:auto;align-content:start;grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
+#cityDetail{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;overflow:hidden;margin-top:0!important}
+#cityDetail[hidden]{display:none!important}
+.city-detail-head{flex:none;margin:0!important;padding:0 0 8px!important;flex-wrap:wrap}
+.city-kpis{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.city-kpi{padding:3px 9px;border-radius:7px;background:#0e242d;border:1px solid #2b4752;font-size:11.5px;color:#cfe0df}
+.city-kpi b{color:#f3e4bd;margin-left:3px}
+.city-kpi.warn{border-color:#9e5348;background:#2a1718;color:#f1b4aa}
+.city-kpi.good{border-color:#447654;background:#10291f;color:#b7e5bf}
+.sim-workbench{flex:1;min-height:0;display:grid;grid-template-columns:252px minmax(360px,1fr) 296px;gap:12px;overflow:hidden}
+.sim-col{background:#0b2029;border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:0}
+.sim-col h4{font-size:11.5px;margin:2px 0 4px;color:#e9d6a3;letter-spacing:.3px;display:flex;justify-content:space-between;align-items:center}
+.sim-center{background:radial-gradient(circle at 50% 45%,#0e2833,#07161e);border:1px solid #355662;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:0;position:relative;overflow:hidden}
+.sim-canvas-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;flex:none}
+.sim-overlay-tabs{display:flex;gap:4px;flex-wrap:wrap}
+.sim-overlay-tabs button{min-height:26px;padding:3px 9px;font-size:11px;background:#102832;border-color:#2c4a55;color:#bfd2d1}
+.sim-overlay-tabs button.on{background:#2d3d33;border-color:var(--accent);color:#fff2cc}
+.sim-canvas-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+#cityPlanCanvas{width:100%;height:100%;max-width:620px;max-height:620px;aspect-ratio:1/1;display:block;border-radius:8px;cursor:crosshair;touch-action:none}
+.sim-drag-pill{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:#0b1e27ee;border:1px solid var(--accent);border-radius:99px;padding:4px 12px;font-size:11.5px;color:#f5e4b7;pointer-events:none;box-shadow:0 6px 20px #0009}
+.rci-panel{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px;border-radius:8px;background:#081920;border:1px solid #243e48}
+.rci-col{display:flex;flex-direction:column;align-items:center;gap:4px}
+.rci-track{width:22px;height:66px;background:#0e252e;border:1px solid #233c46;border-radius:5px;position:relative;overflow:hidden}
+.rci-zero{position:absolute;left:0;right:0;top:50%;height:1px;background:#607d86}
+.rci-fill{position:absolute;left:2px;right:2px;border-radius:2px;transition:all .2s ease}
+.rci-col small{font-size:10.5px;color:#b8cbca;font-weight:600}
+.rci-col b{font-size:10.5px;font-variant-numeric:tabular-nums}
+.sim-tool-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.sim-tool-btn{display:flex;align-items:center;gap:6px;padding:6px 7px;min-height:36px;text-align:left;background:#102832;border:1px solid #2b4752;border-radius:7px;color:#d8e6e5;font-size:11px;cursor:pointer;transition:border-color .15s,background .15s}
+.sim-tool-btn:hover:not(:disabled){border-color:#688f9c;background:#153340}
+.sim-tool-btn.on{border-color:var(--accent);background:#26372f;box-shadow:0 0 0 1px #e8c77544 inset}
+.sim-tool-btn .sw{width:12px;height:12px;border-radius:3px;flex:none;border:1px solid #ffffff33}
+.sim-tool-btn .meta{display:flex;flex-direction:column;line-height:1.15;min-width:0;flex:1}
+.sim-tool-btn .meta b{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sim-tool-btn .meta small{font-size:10px;color:#9ab2b3}
+.sim-effects-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.sim-eff{padding:5px 7px;border-radius:7px;background:#091a22;border:1px solid #233c46;display:flex;flex-direction:column;gap:1px}
+.sim-eff small{font-size:10px;color:#93abac}
+.sim-eff b{font-size:12px;color:#dfe9e8}
+.sim-eff b.pos{color:#9fd486}
+.sim-eff b.neg{color:#e68e7e}
+.sim-inspect-box{padding:8px 9px;border-radius:8px;background:#081920;border:1px solid #27434e;font-size:11.5px;line-height:1.55;color:#cfe0df}
+.sim-takeover-btn{background:linear-gradient(180deg,#e4c171,#b98e3b)!important;color:#121712!important;border-color:#f3da9b!important;font-weight:700!important;padding:5px 12px!important;min-height:30px!important}
+#cityRegionView{flex:1;min-height:0;overflow:auto}
+#cityRegionView .city-detail{grid-template-columns:minmax(340px,1.25fr) 320px!important}
+#cityRegionView #cityCanvas{height:480px}
+@media(max-width:1080px){.sim-workbench{grid-template-columns:220px 1fr}.sim-col.sim-right{grid-column:1/-1;max-height:240px}}
+@media(max-width:760px){#cityModal{inset:8px;left:8px;right:8px;top:8px;bottom:8px}.sim-workbench{grid-template-columns:1fr}}
+
 </style>
 <style>
 @media(min-width:901px){
@@ -1119,28 +1172,62 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
 <div class="modal" id="cityModal" hidden>
   <div class="modal-card">
     <div class="modal-head">
-      <div><div class="deck-crumb">指挥台 / 城市</div><h2>城市与规划</h2><p id="citySubtitle">城市人口、城域与独立发展方针</p></div>
+      <div><div class="deck-crumb">指挥台 / 城市</div><h2>城市规划与建设</h2><p id="citySubtitle">模拟城市式 9×9 街区规划、RCI 需求平衡与城域治理</p></div>
       <div class="deck-head-actions"><button id="cityCloseBtn">关闭面板 · Esc</button></div>
     </div>
     <div class="deck-tabs" id="cityTabs">
       <button data-city-tab="list" class="on">城市列表</button>
-      <button data-city-tab="plan">城市规划</button>
+      <button data-city-tab="plan">模拟城市规划</button>
+      <button data-city-tab="region">城域与国家设施</button>
     </div>
     <div class="city-grid" id="cityGrid"></div>
-    <div id="cityDetail" hidden style="margin-top:10px">
+    <div id="cityDetail" hidden>
       <div class="city-detail-head">
-        <button id="cityDetailBack">← 返回城市列表</button>
-        <div class="city-detail-meta"><span class="key-state" id="cityDetailTitle"></span>
-        <select id="cityGovernanceSelect" hidden title="城市治理模式">
-          <option value="ai">规则 AI 托管</option>
-          <option value="manual">手动治理</option>
-          <option value="llm">LLM 托管</option>
-        </select></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <button id="cityDetailBack">← 城市列表</button>
+          <select id="citySwitchSelect" title="切换城市" style="min-height:30px;font-size:12px"></select>
+          <span class="key-state" id="cityDetailTitle"></span>
+        </div>
+        <div class="city-detail-meta">
+          <div class="city-kpis" id="cityPlanKpis"></div>
+          <button id="cityQuickManualBtn" class="sim-takeover-btn" hidden>接管手动规划</button>
+          <select id="cityGovernanceSelect" hidden title="城市治理模式">
+            <option value="ai">规则 AI 托管</option>
+            <option value="manual">手动治理</option>
+            <option value="llm">LLM 托管</option>
+          </select>
+        </div>
       </div>
       <div id="citySiegeNote" hidden></div>
-      <div class="city-detail">
-        <canvas id="cityCanvas"></canvas>
-        <div class="city-side">
+      <div id="citySimView" class="sim-workbench">
+        <div class="sim-col sim-left">
+          <h4>RCI 城市需求 <small style="color:#8da6a8;font-weight:400">负=过剩 正=急需</small></h4>
+          <div class="rci-panel" id="cityRciBars"></div>
+          <h4>建设画笔 <small id="cityPlanTreasuryBadge" style="color:#efd89c"></small></h4>
+          <div id="cityPlanToolbar"></div>
+          <div class="hint" id="cityPlanBrushHint" style="margin-top:auto">左键点击或按住拖拽连续涂抹；右键切回检查。</div>
+        </div>
+        <div class="sim-center">
+          <div class="sim-canvas-bar">
+            <div class="sim-overlay-tabs" id="cityOverlayBar">
+              <button data-plan-overlay="visual" class="on">城市实景</button>
+              <button data-plan-overlay="pollution">工业污染</button>
+              <button data-plan-overlay="security">治安覆盖</button>
+              <button data-plan-overlay="health">卫生覆盖</button>
+              <button data-plan-overlay="land_value">地价宜居</button>
+            </div>
+            <div class="hint" id="cityCanvasStatus" style="margin:0;font-size:11px">道路需从中央市政厅连通 · 工业远离住宅</div>
+          </div>
+          <div class="sim-canvas-wrap">
+            <canvas id="cityPlanCanvas"></canvas>
+            <div class="sim-drag-pill" id="cityDragPill" hidden></div>
+          </div>
+        </div>
+        <div class="sim-col sim-right">
+          <h4>地块检查与规划指引</h4>
+          <div class="sim-inspect-box" id="cityPlanInspector">将鼠标移至或点击 9×9 城市格子查看连通、污染与服务覆盖。</div>
+          <h4>规划反哺国家收益</h4>
+          <div class="sim-effects-grid" id="cityPlanEffectsCard"></div>
           <h4>粮食账本</h4>
           <div class="city-coord" id="cityFoodInfo">等待首个结算日</div>
           <div class="hint" id="cityGovNote"></div>
@@ -1151,17 +1238,23 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
           <h4>城市服务</h4>
           <div id="cityServiceBars"></div>
           <div class="hint" id="cityServiceHint"></div>
-          <h4>本地地块</h4>
-          <div class="city-coord" id="cityTileInfo">点击地图选择地块</div>
-          <div class="zone-grid" id="cityZonePalette"></div>
-          <div class="hint" id="cityZoneHint">住宅提供住房，农业和工矿区提高本地食物/矿业产出，商贸与学术区为全国税收和研究提供加成。</div>
-          <h4>城市建造</h4>
-          <div class="build-card" id="cityBuildPalette"><div class="build-option solo"><span class="hint">选择地块后查看可建设施</span></div></div>
-          <div class="hint" id="cityBuildHint"></div>
+        </div>
+      </div>
+      <div id="cityRegionView" hidden>
+        <div class="city-detail">
+          <canvas id="cityCanvas"></canvas>
+          <div class="city-side">
+            <h4>本地大地图城域</h4>
+            <div class="city-coord" id="cityTileInfo">点击地图选择地块</div>
+            <div class="zone-grid" id="cityZonePalette"></div>
+            <div class="hint" id="cityZoneHint">住宅提供住房，农业和工矿区提高本地食物/矿业产出，商贸与学术区为全国税收和研究提供加成。</div>
+            <h4>国家设施建造</h4>
+            <div class="build-card" id="cityBuildPalette"><div class="build-option solo"><span class="hint">选择地块后查看可建设施</span></div></div>
+            <div class="hint" id="cityBuildHint"></div>
+          </div>
         </div>
       </div>
     </div>
-    <div class="hint">城市是独立经营单位：人口按城市住房增长，城域地块和设施决定本地农业/矿业潜力。发展方针直接乘入对应城市地块的产出。前哨会建立新城市，并从母城迁入居民。</div>
   </div>
 </div>
 <div class="modal" id="nationModal" hidden>
@@ -4584,13 +4677,22 @@ for(const b of document.querySelectorAll('#militaryTabs [data-mil-filter]'))b.on
   for(const card of document.querySelectorAll('#militaryBody [data-mil-sect]'))card.style.display=card.dataset.milSect===name?'':'none';
 };
 for(const b of document.querySelectorAll('#cityTabs [data-city-tab]'))b.onclick=()=>{
-  if(b.dataset.cityTab==='plan'){
-    if(currentCity())openCityDetail(selectedCityId);
-    else if(STATE?.countries[selectedCountry]?.cities?.length)openCityDetail(STATE.countries[selectedCountry].cities[0].city_id);
+  const tab=b.dataset.cityTab;
+  if(tab==='plan'||tab==='region'){
+    cityDetailMode=tab;
+    if(currentCity())openCityDetail(selectedCityId,tab);
+    else if(STATE?.countries[selectedCountry]?.cities?.length)openCityDetail(STATE.countries[selectedCountry].cities[0].city_id,tab);
   }else{
     selectedCityId=null;selectedCityTile=null;$('cityDetail').hidden=true;$('cityGrid').hidden=false;renderCities();
   }
   for(const x of document.querySelectorAll('#cityTabs button'))x.classList.toggle('on',x===b);
+};
+$('citySwitchSelect').onchange=()=>{
+  if($('citySwitchSelect').value)openCityDetail($('citySwitchSelect').value,cityDetailMode);
+};
+$('cityQuickManualBtn').onclick=()=>{
+  const city=currentCity();if(!city)return;
+  submitPlayerAction({type:'SET_CITY_GOVERNANCE',city_id:city.city_id,managed_by:'manual'},'已接管城市手动规划').then(()=>renderCityDetail());
 };
 for(const b of document.querySelectorAll('#aiTabs [data-ai-tab], #diaryTabs [data-ai-tab]'))b.onclick=()=>{
   if(b.dataset.aiTab==='seats')openAgents();else openDiary();
@@ -5906,18 +6008,18 @@ function renderCities(){
     </div>
     <div class="hint">库存 ${fmtNum(city.food_stock,1)} / ${fmtNum(city.food_capacity,1)} · ${esc(city.logistics_status||"待结算")}</div>
     <div class="city-buildings">${Object.entries(city.buildings).length?Object.entries(city.buildings).map(([kind,count])=>`<span>${esc(BUILD_NAMES[kind]||kind)} ×${count}</span>`).join(''):'<span>暂无设施</span>'}</div>
-    <div class="hint">治安 ${fmtNum(city.security,0)}（${esc(city.security_status||'—')}） · 卫生 ${fmtNum(city.health,0)}（${esc(city.health_status||'—')}）</div>
+    <div class="hint">治安 ${fmtNum(city.security,0)}（${esc(city.security_status||'—')}） · 卫生 ${fmtNum(city.health,0)}（${esc(city.health_status||'—')}） · 街区连通 ${Math.round((city.plan?.connectivity_ratio??1)*100)}% · 污染 ${fmtNum(city.plan?.avg_pollution||0,0)}</div>
     ${isPlayer?`<div class="city-focus">
-      <button data-city-open="${city.city_id}">进入城市</button>
+      <button class="primary" data-city-open="${city.city_id}">进入模拟城市规划</button>
       <select data-city-gov-select="${city.city_id}" title="城市治理模式">
         <option value="ai" ${city.managed_by==='ai'?'selected':''}>规则AI托管</option>
         <option value="manual" ${city.managed_by==='manual'?'selected':''}>手动治理</option>
         <option value="llm" ${city.managed_by==='llm'?'selected':''}>LLM托管</option>
       </select>
       ${city.managed_by==='manual'?`<select data-city-select="${city.city_id}">${Object.entries(STATE.city_focuses).map(([key,focus])=>`<option value="${key}" ${key===city.focus?'selected':''}>${esc(focus.label)}</option>`).join('')}</select><button data-city-apply="${city.city_id}">应用方针</button>`:''}
-    </div>`:`<div class="city-focus"><button data-city-open="${city.city_id}">查看城市</button></div>`}
+    </div>`:`<div class="city-focus"><button data-city-open="${city.city_id}">查看城市规划</button></div>`}
   </div>`).join('');
-  for(const button of document.querySelectorAll('[data-city-open]'))button.onclick=()=>openCityDetail(button.dataset.cityOpen);
+  for(const button of document.querySelectorAll('[data-city-open]'))button.onclick=()=>openCityDetail(button.dataset.cityOpen,'plan');
   for(const select of document.querySelectorAll('[data-city-gov-select]'))select.onchange=()=>{
     const cityId=select.dataset.cityGovSelect,mode=select.value;
     const govLabels={ai:'城市已交给规则 AI 托管',manual:'城市已收回手动治理',llm:'城市已交给 LLM 托管'};
@@ -5938,20 +6040,424 @@ function currentCity(){
   if(!STATE||!selectedCityId)return null;
   return (STATE.countries[selectedCountry].cities||[]).find(city=>city.city_id===selectedCityId);
 }
-function openCityDetail(cityId){
+let cityDetailMode='plan',cityPlanTool='road',cityPlanOverlay='visual',cityPlanHover=null,cityPlanSelected=[4,4],cityPlanBound=false;
+const cityPlanDrag={active:false,edits:new Map()};
+const PLAN_TOOL_GROUPS=[
+  {title:'基础建设',keys:['inspect','road','empty']},
+  {title:'功能分区',keys:['residential','commerce','industry','farm','scholar']},
+  {title:'市政设施',keys:['park','clinic','watch','granary_hub']},
+];
+function planToolSpec(kind){
+  if(kind==='inspect')return {label:'检查地块',short:'检查',cost:0,upkeep:0,color:'#8fb8c4',desc:'查看格子连通状态、建筑等级、污染与服务覆盖。'};
+  return STATE?.city_plan_tools?.[kind]||{label:kind,short:kind,cost:0,upkeep:0,color:'#6b7d85',desc:''};
+}
+function openCityDetail(cityId,mode){
   selectedCityId=cityId;
   const city=currentCity();
   if(!city)return;
+  cityDetailMode=mode||cityDetailMode||'plan';
   selectedCityTile=city.center;
+  cityPlanSelected=[4,4];
   $('cityGrid').hidden=true;$('cityDetail').hidden=false;
-  for(const b of document.querySelectorAll('#cityTabs [data-city-tab]'))b.classList.toggle('on',b.dataset.cityTab==='plan');
-  $('cityDetailTitle').textContent=`${city.name} · ${city.population_share*100}% 全国人口 · 宜居 ${fmtNum(city.livability,0)}`;
+  for(const b of document.querySelectorAll('#cityTabs [data-city-tab]'))b.classList.toggle('on',b.dataset.cityTab===cityDetailMode);
   $('cityGovernanceSelect').hidden=STATE.player_country!==selectedCountry;
   renderCityDetail();
 }
+function renderCityRci(plan){
+  const d=plan?.demand||{residential:0,commerce:0,industry:0,farm:0};
+  const items=[
+    ['住宅 R',d.residential,'#6bbd76'],
+    ['商业 C',d.commerce,'#58a6d8'],
+    ['工业 I',d.industry,'#d9924c'],
+    ['农园 F',d.farm,'#a8c75e'],
+  ];
+  $('cityRciBars').innerHTML=items.map(([label,val,color])=>{
+    const v=Math.max(-100,Math.min(100,Number(val||0)));
+    const pct=Math.min(50,Math.abs(v)/2);
+    const style=v>=0
+      ?`bottom:50%;height:${pct}%;background:${color}`
+      :`top:50%;height:${pct}%;background:#d86c60`;
+    const numColor=v>=15?color:(v<=-15?'#e28376':'#b8cbca');
+    return `<div class="rci-col"><div class="rci-track"><div class="rci-zero"></div><div class="rci-fill" style="${style}"></div></div><small>${label}</small><b style="color:${numColor}">${v>0?'+':''}${v}</b></div>`;
+  }).join('');
+}
+function renderCityPlanToolbar(city,canEdit){
+  const player=STATE.countries[selectedCountry];
+  $('cityPlanTreasuryBadge').textContent=`国库 ${fmtNum(player?.treasury||0,1)}`;
+  $('cityPlanToolbar').innerHTML=PLAN_TOOL_GROUPS.map(group=>{
+    const btns=group.keys.map(key=>{
+      const spec=planToolSpec(key);
+      const disabled=!canEdit&&key!=='inspect';
+      const costText=key==='inspect'?'查看':(spec.cost>0?`${spec.cost} 财政`:'免费');
+      const on=cityPlanTool===key?'on':'';
+      return `<button class="sim-tool-btn ${on}" data-plan-tool="${key}" ${disabled?'disabled':''} title="${esc(spec.desc)}"><span class="sw" style="background:${spec.color}"></span><span class="meta"><b>${esc(spec.short||spec.label)}</b><small>${costText}</small></span></button>`;
+    }).join('');
+    return `<div style="margin-bottom:6px"><div style="font-size:10px;color:#8aa4a7;margin:2px 0 4px">${group.title}</div><div class="sim-tool-group">${btns}</div></div>`;
+  }).join('');
+  for(const btn of document.querySelectorAll('[data-plan-tool]'))btn.onclick=()=>{
+    cityPlanTool=btn.dataset.planTool;
+    renderCityPlanToolbar(city,canEdit);
+    renderCityPlanInspector(city);
+    drawCityPlanCanvas(city);
+  };
+  const activeSpec=planToolSpec(cityPlanTool);
+  $('cityPlanBrushHint').textContent=!canEdit
+    ?(STATE.player_country===selectedCountry?'点击右上角「接管手动规划」即可铺路、划区与建设市政设施。':'观战模式仅可查看城市内部规划与热力图。')
+    :`当前画笔【${activeSpec.label}】：${activeSpec.desc}`;
+}
+function renderCityPlanEffects(plan){
+  const eff=plan?.effects||{};
+  const fmtPct=v=>{const n=Math.round((v||0)*100);return `${n>=0?'+':''}${n}%`;};
+  const fmtDelta=v=>{const n=Number(v||0);return `${n>=0?'+':''}${n.toFixed(1)}`;};
+  const rows=[
+    ['规划住房',`+${fmtNum(eff.housing_bonus||0,1)}k`,(eff.housing_bonus||0)>0?'pos':''],
+    ['粮食加成',fmtPct(eff.food_bonus),(eff.food_bonus||0)>0?'pos':''],
+    ['工矿加成',fmtPct(eff.mining_bonus),(eff.mining_bonus||0)>0?'pos':''],
+    ['税收加成',fmtPct(eff.tax_bonus),(eff.tax_bonus||0)>0?'pos':''],
+    ['科研加成',fmtPct(eff.research_bonus),(eff.research_bonus||0)>0?'pos':''],
+    ['治安修正',fmtDelta(eff.security_delta),(eff.security_delta||0)>0.1?'pos':((eff.security_delta||0)<-0.1?'neg':'')],
+    ['卫生修正',fmtDelta(eff.health_delta),(eff.health_delta||0)>0.1?'pos':((eff.health_delta||0)<-0.1?'neg':'')],
+    ['宜居 / 月维护',`${fmtDelta(eff.livability_delta)} / -${fmtNum(eff.upkeep||0,2)}`,(eff.livability_delta||0)>0.1?'pos':((eff.livability_delta||0)<-0.1?'neg':'')],
+  ];
+  $('cityPlanEffectsCard').innerHTML=rows.map(([k,v,cls])=>`<div class="sim-eff"><small>${k}</small><b class="${cls}">${v}</b></div>`).join('');
+}
+function renderCityPlanInspector(city){
+  const plan=city?.plan;
+  if(!plan)return;
+  const pt=cityPlanHover||cityPlanSelected||[4,4];
+  const [x,y]=pt;
+  const terr=plan.terrain?.[y]?.[x]||'land';
+  const kind=plan.cells?.[y]?.[x]||'empty';
+  const spec=planToolSpec(kind);
+  const lvl=plan.levels?.[y]?.[x]||0;
+  const conn=!!plan.connected?.[y]?.[x];
+  const poll=plan.overlays?.pollution?.[y]?.[x]||0;
+  const sec=plan.overlays?.security?.[y]?.[x]||0;
+  const hlt=plan.overlays?.health?.[y]?.[x]||0;
+  const lv=plan.overlays?.land_value?.[y]?.[x]||0;
+  const colChar=String.fromCharCode(65+x);
+  if(terr==='water'){
+    $('cityPlanInspector').innerHTML=`<b>河岸水域 (${colChar}${y+1})</b><br>天然水景：不可建设，但紧邻水域的住宅、公园与农园可获得额外宜居与丰收加成。`;
+    return;
+  }
+  const statusTag=kind==='empty'?'可建设空地':(kind==='hall'?'市政核心 · 全城道路起点':(conn?'<span style="color:#9fd486">● 道路已连通 (100%效率)</span>':'<span style="color:#e68e7e">▲ 未连道路 (仅35%效率)</span>'));
+  const lvlTag=lvl>0&&kind!=='hall'&&kind!=='road'&&kind!=='empty'?` · <b>Lv.${lvl}</b>`:'';
+  $('cityPlanInspector').innerHTML=`<b>${esc(spec.label)}${lvlTag}</b> <small style="color:#8da6a8">(${colChar}${y+1})</small><br>${statusTag}<br>地价 <b>${lv}</b> · 污染 <b style="color:${poll>=22?'#e68e7e':'#9fd486'}">${poll}</b> · 治安 <b>${sec}</b> · 卫生 <b>${hlt}</b>`;
+}
+function drawCityPlanCellArt(ctx,kind,terr,x,y,s,lvl,cells,gx,gy,conn){
+  if(terr==='water'){
+    const g=ctx.createLinearGradient(x,y,x,y+s);
+    g.addColorStop(0,'#1f6c8a');g.addColorStop(1,'#16536d');
+    ctx.fillStyle=g;ctx.fillRect(x,y,s,s);
+    ctx.strokeStyle='rgba(175,232,250,.28)';ctx.lineWidth=1.2;
+    for(let i=0;i<3;i++){
+      const wy=y+s*(0.24+i*0.26);
+      ctx.beginPath();ctx.moveTo(x+s*0.14,wy);ctx.quadraticCurveTo(x+s*0.5,wy-2.5,x+s*0.86,wy);ctx.stroke();
+    }
+    return;
+  }
+  // Base land grass/earth
+  ctx.fillStyle=((gx+gy)&1)?'#163237':'#142e33';
+  ctx.fillRect(x,y,s,s);
+  if(kind==='empty'){
+    ctx.fillStyle='rgba(148,186,174,.14)';
+    ctx.beginPath();ctx.arc(x+s*0.5,y+s*0.5,1.4,0,Math.PI*2);ctx.fill();
+    return;
+  }
+  const hasRoad=(tx,ty)=>tx>=0&&tx<9&&ty>=0&&ty<9&&(cells[ty][tx]==='road'||cells[ty][tx]==='hall');
+  if(kind==='road'){
+    const rw=s*0.42,rx=x+(s-rw)/2,ry=y+(s-rw)/2;
+    ctx.fillStyle='#5c686e';
+    ctx.fillRect(rx,ry,rw,rw);
+    if(hasRoad(gx,gy-1))ctx.fillRect(rx,y,rw,s/2);
+    if(hasRoad(gx,gy+1))ctx.fillRect(rx,y+s/2,rw,s/2);
+    if(hasRoad(gx-1,gy))ctx.fillRect(x,ry,s/2,rw);
+    if(hasRoad(gx+1,gy))ctx.fillRect(x+s/2,ry,s/2,rw);
+    // Dashed center lane
+    ctx.strokeStyle='#dfd1a5';ctx.lineWidth=1.2;ctx.setLineDash([3,3]);
+    ctx.beginPath();
+    if(hasRoad(gx,gy-1)){ctx.moveTo(x+s/2,y);ctx.lineTo(x+s/2,y+s/2);}
+    if(hasRoad(gx,gy+1)){ctx.moveTo(x+s/2,y+s/2);ctx.lineTo(x+s/2,y+s);}
+    if(hasRoad(gx-1,gy)){ctx.moveTo(x,y+s/2);ctx.lineTo(x+s/2,y+s/2);}
+    if(hasRoad(gx+1,gy)){ctx.moveTo(x+s/2,y+s/2);ctx.lineTo(x+s,y+s/2);}
+    ctx.stroke();ctx.setLineDash([]);
+    return;
+  }
+  if(kind==='hall'){
+    // Grand plaza + golden dome citadel
+    ctx.fillStyle='#2a3e40';ctx.fillRect(x+2,y+2,s-4,s-4);
+    ctx.strokeStyle='#d9b968';ctx.lineWidth=1.4;ctx.strokeRect(x+3,y+3,s-6,s-6);
+    ctx.fillStyle='#c9a354';ctx.fillRect(x+s*0.18,y+s*0.36,s*0.64,s*0.44);
+    ctx.fillStyle='#f3d888';ctx.beginPath();ctx.arc(x+s*0.5,y+s*0.42,s*0.24,Math.PI,0);ctx.fill();
+    ctx.fillStyle='#fff4cc';ctx.fillRect(x+s*0.44,y+s*0.56,s*0.12,s*0.24);
+    ctx.fillStyle='#ffe89c';ctx.beginPath();ctx.arc(x+s*0.5,y+s*0.17,2.4,0,Math.PI*2);ctx.fill();
+    return;
+  }
+  if(kind==='residential'){
+    ctx.fillStyle='#204733';ctx.fillRect(x+2,y+2,s-4,s-4);
+    if(lvl>=3){
+      // Tall warm urban apartments
+      ctx.fillStyle='#d9c394';ctx.fillRect(x+s*0.16,y+s*0.16,s*0.32,s*0.68);
+      ctx.fillStyle='#e8d5a8';ctx.fillRect(x+s*0.52,y+s*0.24,s*0.32,s*0.60);
+      ctx.fillStyle='#b95a3d';ctx.fillRect(x+s*0.14,y+s*0.14,s*0.36,s*0.08);
+      ctx.fillRect(x+s*0.50,y+s*0.22,s*0.36,s*0.08);
+      ctx.fillStyle='#ffe48b';
+      for(let r=0;r<3;r++){ctx.fillRect(x+s*0.22,y+s*(0.30+r*0.17),s*0.08,s*0.08);ctx.fillRect(x+s*0.35,y+s*(0.30+r*0.17),s*0.08,s*0.08);ctx.fillRect(x+s*0.60,y+s*(0.36+r*0.16),s*0.12,s*0.08);}
+    }else if(lvl===2){
+      // Twin courtyard townhouses
+      ctx.fillStyle='#e2caa0';ctx.fillRect(x+s*0.15,y+s*0.36,s*0.32,s*0.44);ctx.fillRect(x+s*0.53,y+s*0.28,s*0.32,s*0.52);
+      ctx.fillStyle='#c46542';ctx.beginPath();ctx.moveTo(x+s*0.12,y+s*0.36);ctx.lineTo(x+s*0.31,y+s*0.22);ctx.lineTo(x+s*0.50,y+s*0.36);ctx.fill();
+      ctx.beginPath();ctx.moveTo(x+s*0.50,y+s*0.28);ctx.lineTo(x+s*0.69,y+s*0.15);ctx.lineTo(x+s*0.88,y+s*0.28);ctx.fill();
+      ctx.fillStyle='#ffe394';ctx.fillRect(x+s*0.26,y+s*0.50,s*0.10,s*0.12);ctx.fillRect(x+s*0.64,y+s*0.44,s*0.10,s*0.12);
+    }else{
+      // Cozy cottage
+      ctx.fillStyle='#dfc8a0';ctx.fillRect(x+s*0.24,y+s*0.46,s*0.52,s*0.34);
+      ctx.fillStyle='#c96d49';ctx.beginPath();ctx.moveTo(x+s*0.18,y+s*0.48);ctx.lineTo(x+s*0.50,y+s*0.24);ctx.lineTo(x+s*0.82,y+s*0.48);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#5c3a25';ctx.fillRect(x+s*0.44,y+s*0.60,s*0.12,s*0.20);
+    }
+  }else if(kind==='commerce'){
+    ctx.fillStyle='#19394c';ctx.fillRect(x+2,y+2,s-4,s-4);
+    const bh=lvl>=3?0.62:(lvl===2?0.50:0.38);
+    ctx.fillStyle='#62b2e0';ctx.fillRect(x+s*0.16,y+s*(0.84-bh),s*0.68,s*bh);
+    ctx.fillStyle='#1d4d6b';ctx.fillRect(x+s*0.16,y+s*(0.84-bh),s*0.68,s*0.12);
+    // Awning stripes
+    for(let i=0;i<4;i++){ctx.fillStyle=i%2?'#f3e3b4':'#d45f48';ctx.fillRect(x+s*(0.16+i*0.17),y+s*0.62,s*0.17,s*0.10);}
+    if(lvl>=2){ctx.fillStyle='#ffe69b';ctx.fillRect(x+s*0.28,y+s*(0.86-bh+0.15),s*0.14,s*0.10);ctx.fillRect(x+s*0.58,y+s*(0.86-bh+0.15),s*0.14,s*0.10);}
+  }else if(kind==='industry'){
+    ctx.fillStyle='#34271f';ctx.fillRect(x+2,y+2,s-4,s-4);
+    ctx.fillStyle='#9e663b';ctx.fillRect(x+s*0.14,y+s*0.46,s*0.72,s*0.36);
+    // Sawtooth roof
+    ctx.fillStyle='#c47e43';ctx.beginPath();ctx.moveTo(x+s*0.14,y+s*0.46);ctx.lineTo(x+s*0.36,y+s*0.32);ctx.lineTo(x+s*0.36,y+s*0.46);ctx.lineTo(x+s*0.60,y+s*0.32);ctx.lineTo(x+s*0.60,y+s*0.46);ctx.closePath();ctx.fill();
+    // Smokestack(s)
+    ctx.fillStyle='#635b57';ctx.fillRect(x+s*0.66,y+s*0.16,s*0.13,s*0.32);
+    if(lvl>=2)ctx.fillRect(x+s*0.50,y+s*0.20,s*0.11,s*0.26);
+    ctx.fillStyle='rgba(205,196,190,.55)';ctx.beginPath();ctx.arc(x+s*0.74,y+s*0.12,s*0.07,0,Math.PI*2);ctx.arc(x+s*0.82,y+s*0.08,s*0.05,0,Math.PI*2);ctx.fill();
+  }else if(kind==='farm'){
+    ctx.fillStyle='#3a5524';ctx.fillRect(x+2,y+2,s-4,s-4);
+    ctx.strokeStyle='#c8b654';ctx.lineWidth=Math.max(1.5,s*0.06);
+    for(let i=0;i<4;i++){const fy=y+s*(0.24+i*0.18);ctx.beginPath();ctx.moveTo(x+s*0.12,fy);ctx.lineTo(x+s*0.88,fy);ctx.stroke();}
+    if(lvl>=2){ctx.fillStyle='#a84838';ctx.fillRect(x+s*0.60,y+s*0.56,s*0.24,s*0.24);}
+  }else if(kind==='scholar'){
+    ctx.fillStyle='#242246';ctx.fillRect(x+2,y+2,s-4,s-4);
+    ctx.fillStyle='#8d78cf';ctx.fillRect(x+s*0.18,y+s*0.42,s*0.64,s*0.38);
+    ctx.fillStyle='#b8a4f2';ctx.beginPath();ctx.arc(x+s*0.5,y+s*0.42,s*0.22,Math.PI,0);ctx.fill();
+    ctx.fillStyle='#f6e6b8';for(let i=0;i<3;i++)ctx.fillRect(x+s*(0.26+i*0.20),y+s*0.50,s*0.08,s*0.28);
+  }else if(kind==='park'){
+    ctx.fillStyle='#1f523d';ctx.fillRect(x+2,y+2,s-4,s-4);
+    // Central fountain + trees
+    ctx.fillStyle='#58c2d4';ctx.beginPath();ctx.arc(x+s*0.5,y+s*0.5,s*0.16,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#52c47d';
+    for(const [tx,ty] of [[0.24,0.26],[0.76,0.26],[0.24,0.74],[0.76,0.74]]){ctx.beginPath();ctx.arc(x+s*tx,y+s*ty,s*0.12,0,Math.PI*2);ctx.fill();}
+  }else if(kind==='clinic'){
+    ctx.fillStyle='#173d40';ctx.fillRect(x+2,y+2,s-4,s-4);
+    ctx.fillStyle='#e6f5f2';ctx.fillRect(x+s*0.18,y+s*0.22,s*0.64,s*0.58);
+    ctx.fillStyle='#3ac29c';ctx.fillRect(x+s*0.44,y+s*0.30,s*0.12,s*0.42);ctx.fillRect(x+s*0.29,y+s*0.45,s*0.42,s*0.12);
+  }else if(kind==='watch'){
+    ctx.fillStyle='#1c2d47';ctx.fillRect(x+2,y+2,s-4,s-4);
+    ctx.fillStyle='#8aa6cc';ctx.fillRect(x+s*0.28,y+s*0.22,s*0.44,s*0.58);
+    ctx.fillStyle='#5a84c9';ctx.fillRect(x+s*0.22,y+s*0.18,s*0.56,s*0.14);
+    ctx.fillStyle='#f4e4b5';ctx.beginPath();ctx.arc(x+s*0.5,y+s*0.52,s*0.11,0,Math.PI*2);ctx.fill();
+  }else if(kind==='granary_hub'){
+    ctx.fillStyle='#3b311c';ctx.fillRect(x+2,y+2,s-4,s-4);
+    ctx.fillStyle='#dbb056';
+    ctx.beginPath();ctx.arc(x+s*0.34,y+s*0.54,s*0.18,0,Math.PI*2);ctx.arc(x+s*0.66,y+s*0.54,s*0.18,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#f3d88e';ctx.fillRect(x+s*0.20,y+s*0.52,s*0.60,s*0.26);
+  }
+  // Level pips
+  if(lvl>=2){
+    ctx.fillStyle='#ffe999';
+    for(let i=0;i<lvl;i++)ctx.fillRect(x+4+i*5,y+4,3.5,3.5);
+  }
+  // Disconnected warning badge
+  if(!conn&&kind!=='empty'&&kind!=='hall'){
+    ctx.fillStyle='#d9483b';ctx.beginPath();ctx.arc(x+s-9,y+9,6,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#fff';ctx.font='bold 9px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText('!',x+s-9,y+9.5);
+  }
+}
+function drawCityPlanCanvas(city){
+  const canvas=$('cityPlanCanvas');
+  if(!canvas||!city?.plan)return;
+  const plan=city.plan,size=plan.size||9;
+  const wrap=canvas.parentElement;
+  const side=Math.max(260,Math.min(wrap.clientWidth-6,wrap.clientHeight-6,620));
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  canvas.style.width=side+'px';canvas.style.height=side+'px';
+  canvas.width=Math.round(side*dpr);canvas.height=Math.round(side*dpr);
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,side,side);
+
+  const pad=22,gridPx=side-pad*2,cell=gridPx/size;
+  ctx.fillStyle='#07161e';ctx.fillRect(0,0,side,side);
+
+  // Merge pending optimistic drag edits
+  const cells=plan.cells.map(row=>row.slice());
+  for(const [k,ed] of cityPlanDrag.edits.entries())cells[ed.y][ed.x]=ed.kind;
+
+  // Coordinate labels A..I / 1..9
+  ctx.fillStyle='#789399';ctx.font='10px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  for(let i=0;i<size;i++){
+    ctx.fillText(String.fromCharCode(65+i),pad+i*cell+cell/2,pad*0.5);
+    ctx.fillText(String(i+1),pad*0.48,pad+i*cell+cell/2);
+  }
+
+  for(let y=0;y<size;y++){
+    for(let x=0;x<size;x++){
+      const px=pad+x*cell,py=pad+y*cell;
+      const terr=plan.terrain[y][x],kind=cells[y][x];
+      const lvl=plan.levels?.[y]?.[x]||0,conn=!!plan.connected?.[y]?.[x];
+      drawCityPlanCellArt(ctx,kind,terr,px,py,cell,lvl,cells,x,y,conn);
+
+      // Optional heatmap overlay
+      if(cityPlanOverlay!=='visual'&&terr!=='water'){
+        const val=plan.overlays?.[cityPlanOverlay]?.[y]?.[x]||0;
+        let fill='rgba(0,0,0,0)';
+        if(cityPlanOverlay==='pollution')fill=`rgba(230,88,68,${Math.min(.72,val/100*.85)})`;
+        else if(cityPlanOverlay==='security')fill=`rgba(86,154,242,${Math.min(.68,val/100*.78)})`;
+        else if(cityPlanOverlay==='health')fill=`rgba(68,212,166,${Math.min(.68,val/100*.78)})`;
+        else if(cityPlanOverlay==='land_value')fill=`rgba(240,198,92,${Math.min(.68,val/100*.78)})`;
+        ctx.fillStyle=fill;ctx.fillRect(px,py,cell,cell);
+        ctx.fillStyle='#fff';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText(String(Math.round(val)),px+cell/2,py+cell/2);
+      }
+      ctx.strokeStyle='rgba(7,21,28,.85)';ctx.lineWidth=1;ctx.strokeRect(px,py,cell,cell);
+    }
+  }
+
+  // Highlight civic coverage radius when hovering a civic tool or civic building
+  const focusPt=cityPlanHover||cityPlanSelected;
+  if(focusPt){
+    const [fx,fy]=focusPt;
+    const toolRadius=cityPlanTool!=='inspect'?planToolSpec(cityPlanTool).radius:null;
+    const cellRadius=planToolSpec(cells[fy]?.[fx]).radius;
+    const rad=toolRadius||cellRadius||0;
+    if(rad>0){
+      const x0=Math.max(0,fx-rad),y0=Math.max(0,fy-rad),x1=Math.min(size-1,fx+rad),y1=Math.min(size-1,fy+rad);
+      ctx.save();
+      ctx.strokeStyle='#7de3c8';ctx.lineWidth=1.8;ctx.setLineDash([5,4]);
+      ctx.fillStyle='rgba(90,214,184,.10)';
+      ctx.fillRect(pad+x0*cell,pad+y0*cell,(x1-x0+1)*cell,(y1-y0+1)*cell);
+      ctx.strokeRect(pad+x0*cell,pad+y0*cell,(x1-x0+1)*cell,(y1-y0+1)*cell);
+      ctx.restore();
+    }
+  }
+
+  // Selected & Hover borders
+  if(cityPlanSelected){
+    const [sx,sy]=cityPlanSelected;
+    ctx.strokeStyle='#f3d888';ctx.lineWidth=2.2;ctx.strokeRect(pad+sx*cell+1,pad+sy*cell+1,cell-2,cell-2);
+  }
+  if(cityPlanHover){
+    const [hx,hy]=cityPlanHover;
+    const terr=plan.terrain[hy][hx];
+    const invalid=(cityPlanTool!=='inspect')&&(terr==='water'||(hx===4&&hy===4));
+    ctx.strokeStyle=invalid?'#e56c60':'#ffffff';ctx.lineWidth=2.4;
+    ctx.strokeRect(pad+hx*cell+1.5,pad+hy*cell+1.5,cell-3,cell-3);
+  }
+  canvas._gridBox={pad,cell,size};
+}
+function bindCityPlanCanvas(){
+  if(cityPlanBound)return;
+  cityPlanBound=true;
+  const canvas=$('cityPlanCanvas');
+  const coordFromEvent=e=>{
+    const box=canvas._gridBox;if(!box)return null;
+    const r=canvas.getBoundingClientRect();
+    const x=Math.floor((e.clientX-r.left-box.pad)/box.cell);
+    const y=Math.floor((e.clientY-r.top-box.pad)/box.cell);
+    if(x<0||y<0||x>=box.size||y>=box.size)return null;
+    return [x,y];
+  };
+  const stageEdit=(city,pt)=>{
+    if(!city?.plan||!pt)return;
+    const [x,y]=pt;
+    if(cityPlanTool==='inspect')return;
+    if(STATE.player_country!==selectedCountry||city.managed_by!=='manual')return;
+    if((x===4&&y===4)||city.plan.terrain[y][x]==='water')return;
+    if(city.plan.cells[y][x]===cityPlanTool){cityPlanDrag.edits.delete(`${x},${y}`);}
+    else{cityPlanDrag.edits.set(`${x},${y}`,{x,y,kind:cityPlanTool});}
+    let cost=0;
+    for(const ed of cityPlanDrag.edits.values())cost+=Number(planToolSpec(ed.kind).cost||0);
+    const pill=$('cityDragPill');
+    if(cityPlanDrag.edits.size>0){
+      pill.hidden=false;
+      pill.textContent=`待建造 ${cityPlanDrag.edits.size} 格 · 预计花费 ${cost.toFixed(1)} 财政（松手确认）`;
+    }else{pill.hidden=true;}
+    drawCityPlanCanvas(city);
+  };
+  canvas.oncontextmenu=e=>{
+    e.preventDefault();
+    cityPlanTool='inspect';
+    const city=currentCity();if(city)renderCityDetail();
+  };
+  canvas.onpointerdown=e=>{
+    if(e.button!==0)return;
+    const city=currentCity();if(!city)return;
+    const pt=coordFromEvent(e);if(!pt)return;
+    cityPlanSelected=pt;cityPlanHover=pt;
+    renderCityPlanInspector(city);
+    if(cityPlanTool==='inspect'){drawCityPlanCanvas(city);return;}
+    if(STATE.player_country!==selectedCountry){showToast('观战模式下无法编辑城市规划',true);return;}
+    if(city.managed_by!=='manual'){showToast('请先点击右上角「接管手动规划」',true);return;}
+    canvas.setPointerCapture(e.pointerId);
+    cityPlanDrag.active=true;cityPlanDrag.edits.clear();
+    stageEdit(city,pt);
+  };
+  canvas.onpointermove=e=>{
+    const city=currentCity();if(!city)return;
+    const pt=coordFromEvent(e);
+    cityPlanHover=pt;
+    if(cityPlanDrag.active&&pt)stageEdit(city,pt);
+    else{renderCityPlanInspector(city);drawCityPlanCanvas(city);}
+  };
+  const finishDrag=async()=>{
+    if(!cityPlanDrag.active)return;
+    cityPlanDrag.active=false;
+    $('cityDragPill').hidden=true;
+    const city=currentCity();
+    const edits=Array.from(cityPlanDrag.edits.values());
+    cityPlanDrag.edits.clear();
+    if(!city||!edits.length){if(city)drawCityPlanCanvas(city);return;}
+    await submitPlayerAction({type:'SET_CITY_PLAN',city_id:city.city_id,edits},`已更新 ${edits.length} 格城市规划`);
+    renderCityDetail();
+  };
+  canvas.onpointerup=finishDrag;
+  canvas.onpointercancel=finishDrag;
+  canvas.onpointerleave=()=>{
+    if(!cityPlanDrag.active){cityPlanHover=null;const city=currentCity();if(city){renderCityPlanInspector(city);drawCityPlanCanvas(city);}}
+  };
+  for(const btn of document.querySelectorAll('#cityOverlayBar [data-plan-overlay]'))btn.onclick=()=>{
+    cityPlanOverlay=btn.dataset.planOverlay;
+    for(const b of document.querySelectorAll('#cityOverlayBar button'))b.classList.toggle('on',b===btn);
+    const city=currentCity();if(city)drawCityPlanCanvas(city);
+  };
+  window.addEventListener('resize',()=>{
+    if(!$('cityModal').hidden&&!$('cityDetail').hidden&&cityDetailMode==='plan'){
+      const city=currentCity();if(city&&!cityPlanDrag.active)drawCityPlanCanvas(city);
+    }
+  });
+}
 function renderCityDetail(){
   const city=currentCity();if(!city)return;
+  const country=STATE.countries[selectedCountry];
   const isPlayer=STATE.player_country===selectedCountry;
+  const canEdit=isPlayer&&city.managed_by==='manual';
+  const plan=city.plan||{};
+  $('citySwitchSelect').innerHTML=(country.cities||[]).map(c=>`<option value="${esc(c.city_id)}" ${c.city_id===city.city_id?'selected':''}>${esc(c.name)} (${fmtInt(c.population)})</option>`).join('');
+  $('cityDetailTitle').textContent=`${city.name} · 占比 ${(city.population_share*100).toFixed(0)}%`;
+  const connPct=Math.round((plan.connectivity_ratio??1)*100);
+  const disc=plan.disconnected_count||0;
+  $('cityPlanKpis').innerHTML=`
+    <span class="city-kpi">人口<b>${fmtInt(city.population)}</b></span>
+    <span class="city-kpi">住房<b>${fmtNum(city.housing,1)}k</b></span>
+    <span class="city-kpi ${city.livability>=65?'good':(city.livability<45?'warn':'')}">宜居<b>${fmtNum(city.livability,0)}</b></span>
+    <span class="city-kpi ${disc>0?'warn':'good'}">路网连通<b>${connPct}%${disc>0?` (${disc}断路)`:''}</b></span>
+    <span class="city-kpi ${(plan.avg_pollution||0)>=20?'warn':''}">污染<b>${fmtNum(plan.avg_pollution||0,0)}</b></span>
+  `;
+  $('cityQuickManualBtn').hidden=!(isPlayer&&city.managed_by!=='manual');
+  $('citySimView').hidden=cityDetailMode!=='plan';
+  $('cityRegionView').hidden=cityDetailMode!=='region';
   const siege=$('citySiegeNote'),ledger=city.siege;
   siege.hidden=!ledger;
   siege.innerHTML=ledger?`<div class="siege-strip">${siegeBadge(city)}${siegeBar(ledger)}${siegeArmies(ledger)}
@@ -5959,18 +6465,18 @@ function renderCityDetail(){
   $('cityGovernanceSelect').hidden=!isPlayer;
   $('cityGovernanceSelect').value=city.managed_by;
   $('cityFoodInfo').innerHTML=city.food_need>0
-    ?`产出 <b>${fmtNum(city.food_output,2)}</b> / 需求 <b>${fmtNum(city.food_need,2)}</b> · ${city.food_balance>=0?'盈余':'缺口'} <b style="color:${city.food_balance>=0?'#9fc873':'#e18a7c'}">${city.food_balance>=0?'+':''}${fmtNum(city.food_balance,2)}</b> · 调配损耗 ${fmtNum(city.food_loss,2)}<br>自给率 <b>${fmtSelfSuff(city.food_self_sufficiency)}</b> · 粮食按真实陆路和通行权逐月调配，实际未满足需求的城市承受饥荒。`
+    ?`产出 <b>${fmtNum(city.food_output,2)}</b> / 需求 <b>${fmtNum(city.food_need,2)}</b> · ${city.food_balance>=0?'盈余':'缺口'} <b style="color:${city.food_balance>=0?'#9fc873':'#e18a7c'}">${city.food_balance>=0?'+':''}${fmtNum(city.food_balance,2)}</b> · 调配损耗 ${fmtNum(city.food_loss,2)}<br>自给率 <b>${fmtSelfSuff(city.food_self_sufficiency)}</b>`
     :'等待首个结算日。';
   $('cityFoodInfo').innerHTML+=cityStockCard(city);
-  $('cityGovNote').textContent=city.governance_note||(city.managed_by==='llm'?'LLM 托管：模型会在规划周期读取城市粮食、预算与分区，并直接下发规划动作。':city.managed_by==='ai'?'AI市长将在每个规划周期评估粮食与分区。':'手动城市：粮食缺口时请扩建农业区或调整方针。');
-  const canEditBudget=isPlayer&&city.managed_by==='manual';
+  $('cityGovNote').textContent=city.governance_note||(city.managed_by==='llm'?'LLM 托管：模型会在规划周期调整分区与预算。':city.managed_by==='ai'?'AI 市长将按 RCI 需求自动铺路、扩区并建造市政设施。':'手动城市：你可以在左侧选画笔，在 9×9 画布点击或拖拽建城。');
+  const canEditBudget=canEdit;
   $('cityBudgetInfo').innerHTML=city.local_revenue>0||city.local_upkeep>0
-    ?`本地收入 <b>${fmtNum(city.local_revenue,3)}</b> / 服务与维护 <b>${fmtNum(city.local_upkeep,3)}</b> · 结余 <b style="color:${city.local_net>=0?'#9fc873':'#e18a7c'}">${city.local_net>=0?'+':''}${fmtNum(city.local_net,3)}</b>`
+    ?`本地收入 <b>${fmtNum(city.local_revenue,3)}</b> / 维护 <b>${fmtNum(city.local_upkeep,3)}</b> · 结余 <b style="color:${city.local_net>=0?'#9fc873':'#e18a7c'}">${city.local_net>=0?'+':''}${fmtNum(city.local_net,3)}</b>`
     :'等待首个结算日。';
   $('cityBudgetPalette').innerHTML=Object.entries(STATE.city_budgets||{}).map(([key,b])=>
     `<button class="zone-btn ${city.budget===key?'on':''}" style="--zc:${b.color}" data-budget="${key}" ${canEditBudget?'':'disabled'}>${esc(b.label)}</button>`
   ).join('');
-  $('cityBudgetHint').textContent=!isPlayer?'观战模式只能查看预算。':city.managed_by==='llm'?'LLM 托管城市由模型在规划周期调整预算；收回手动治理后可在此直接修改。':city.managed_by==='ai'?'AI 托管城市由市长自动选择预算，收回手动治理后才能调整。':'投资预算提升宜居与增长但增加全国服务支出；紧缩预算相反。';
+  $('cityBudgetHint').textContent=!isPlayer?'观战模式只能查看预算。':city.managed_by==='llm'?'LLM 托管城市由模型调整预算。':city.managed_by==='ai'?'AI 托管城市由市长自动调整预算。':'投资预算提升宜居与增长，紧缩预算节省开支。';
   for(const button of document.querySelectorAll('[data-budget]'))button.onclick=()=>{
     submitPlayerAction({type:'SET_CITY_BUDGET',city_id:city.city_id,budget:button.dataset.budget},'城市预算已调整').then(()=>renderCityDetail());
   };
@@ -5984,8 +6490,18 @@ function renderCityDetail(){
     return `<div class="victory-row"><div class="split"><span>${label} · ${esc(status)}</span><b>${fmtNum(value,0)} / 目标 ${fmtNum(target,0)}</b></div><div class="bar"><i style="width:${Math.min(100,value)}%;background:${color}"></i></div></div>`;
   }).join('');
   $('cityServiceHint').textContent=city.security_status==='危机'||city.health_status==='危机'
-    ?'服务处于危机：可能触发治安事件或疫病，造成财政、稳定度和人口损失。提高预算、修建神庙/粮仓/灌溉，或减少工矿污染。'
-    :'神庙和道路提升治安；粮仓、灌溉和神庙提升卫生；工矿区与住房拥挤会压低服务。';
+    ?'服务处于危机！请在城市内建造「医馆水井」「治安哨所」或「公园广场」缓解。'
+    :'医馆/公园提升卫生并净化污染；哨所提升治安；远离工业可保住宅宜居。';
+
+  if(cityDetailMode==='plan'){
+    bindCityPlanCanvas();
+    renderCityRci(plan);
+    renderCityPlanToolbar(city,canEdit);
+    renderCityPlanEffects(plan);
+    renderCityPlanInspector(city);
+    if(!cityPlanDrag.active)drawCityPlanCanvas(city);
+    return;
+  }
   const detail=$('cityCanvas'),c=detail.getContext('2d');
   const rect=detail.getBoundingClientRect(),w=Math.max(300,rect.width),h=Math.max(280,rect.height);
   const dpr=Math.min(window.devicePixelRatio||1,2);detail.width=w*dpr;detail.height=h*dpr;c.setTransform(dpr,0,0,dpr,0,0);
