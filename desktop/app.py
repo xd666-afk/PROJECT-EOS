@@ -156,13 +156,18 @@ class DesktopApp:
             self.session.set_speed(int(hit.payload))
         elif act == "step_month":
             self.session.step_month()
+        elif act == "toggle_layer_menu":
+            self.hud_view.layer_menu_open = not self.hud_view.layer_menu_open
         elif act == "cycle_layer":
             idx = LAYER_CYCLE.index(self.map_mode) if self.map_mode in LAYER_CYCLE else 0
             self.map_mode = LAYER_CYCLE[(idx + 1) % len(LAYER_CYCLE)]
+            self.hud_view.layer_menu_open = False
         elif act == "set_layer" and hit.payload in LAYER_CYCLE:
             self.map_mode = str(hit.payload)
+            self.hud_view.layer_menu_open = False
         elif act == "fit_world":
             self.map_renderer.show_whole_map(self.hud_view.map_viewport(self.screen.get_size()))
+            self.hud_view.layer_menu_open = False
         elif act == "toggle_living":
             self.living_enabled = not self.living_enabled
         elif act == "save_game":
@@ -198,7 +203,10 @@ class DesktopApp:
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
                 if self.mode == "game":
-                    self.pause_open = not self.pause_open
+                    if self.hud_view.layer_menu_open:
+                        self.hud_view.layer_menu_open = False
+                    else:
+                        self.pause_open = not self.pause_open
                 elif self.mode == "load":
                     self.mode = self.return_to
                     if self.return_to == "game":
@@ -230,8 +238,13 @@ class DesktopApp:
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             for hit in reversed(self._hits):
                 if hit.rect.collidepoint(event.pos):
+                    if hit.action not in ("toggle_layer_menu", "set_layer", "fit_world"):
+                        self.hud_view.layer_menu_open = False
                     self._trigger_button(hit)
                     return
+            if self.hud_view.layer_menu_open:
+                self.hud_view.layer_menu_open = False
+                return
             if self.mode == "game" and not self.pause_open:
                 vp = self.hud_view.map_viewport(self.screen.get_size())
                 if vp.collidepoint(event.pos):

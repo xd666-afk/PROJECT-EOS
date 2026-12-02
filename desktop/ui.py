@@ -231,6 +231,7 @@ class HudView:
     def __init__(self) -> None:
         self.show_left = True
         self.show_right = True
+        self.layer_menu_open = False
 
     def map_viewport(self, window_size: tuple[int, int]) -> pygame.Rect:
         w, h = window_size
@@ -299,14 +300,17 @@ class HudView:
             ("pause_menu", "菜单", False, False, 56),
             ("save_game", "保存", False, False, 56),
             ("toggle_living", f"小人:{'开' if living_enabled else '关'}", False, living_enabled, 74),
-            ("cycle_layer", f"图层:{layer_labels.get(map_mode, map_mode)}", False, False, 86),
+            ("toggle_layer_menu", f"图层:{layer_labels.get(map_mode, map_mode)} {'▴' if self.layer_menu_open else '▾'}", False, self.layer_menu_open, 100),
             ("step_month", "+1月", False, False, 52),
         ]
+        layer_btn_rect: pygame.Rect | None = None
         for action, label, pri, act, bw in ctrl_specs:
             rx -= bw
             rect = pygame.Rect(rx, 11, bw, 32)
             draw_button(surface, fonts, rect, label, primary=pri, active=act, hovered=rect.collidepoint(mouse_pos), font_size=12)
             hits.append(HitButton(action, rect))
+            if action == "toggle_layer_menu":
+                layer_btn_rect = rect
             rx -= 6
 
         for sp in (8, 4, 2, 1):
@@ -450,43 +454,46 @@ class HudView:
             draw_button(surface, fonts, reopen_r, "详情", hovered=reopen_r.collidepoint(mouse_pos), font_size=11)
             hits.append(HitButton("toggle_right", reopen_r))
 
-        # 4. Floating map layer switcher bar inside map viewport (top-right)
-        vp = self.map_viewport((w, h))
-        if state is not None and vp.width >= 380:
-            bar_specs = [
-                ("set_layer", "卫星", "satellite"),
-                ("set_layer", "政治", "political"),
-                ("set_layer", "地形", "terrain"),
-                ("set_layer", "降水", "rain"),
-                ("set_layer", "资源", "resources"),
-                ("set_layer", "路线", "routes"),
-                ("set_layer", "物流", "logistics"),
-                ("fit_world", "全图", None),
+        # 4. Collapsible dropdown drawer for map layers (anchored under top-bar 图层 button)
+        if state is not None and self.layer_menu_open and layer_btn_rect is not None:
+            drawer_items = [
+                ("set_layer", "卫星图层", "satellite"),
+                ("set_layer", "政治版图", "political"),
+                ("set_layer", "地形海拔", "terrain"),
+                ("set_layer", "年降水量", "rain"),
+                ("set_layer", "资源分布", "resources"),
+                ("set_layer", "道路与贸易", "routes"),
+                ("set_layer", "城市物流", "logistics"),
+                ("fit_world", "居中显示全图 (F)", None),
             ]
-            btn_w = 46
+            menu_w = 152
+            row_h = 30
             gap = 4
-            bar_w = len(bar_specs) * btn_w + (len(bar_specs) - 1) * gap + 12
-            bar_x = max(vp.left + 8, vp.right - bar_w - 10)
-            bar_y = vp.top + 10
-            bar_rect = pygame.Rect(bar_x, bar_y, bar_w, 34)
-            bar_bg = pygame.Surface(bar_rect.size, pygame.SRCALPHA)
-            bar_bg.fill((10, 26, 35, 224))
-            surface.blit(bar_bg, bar_rect.topleft)
-            pygame.draw.rect(surface, BORDER_STRONG, bar_rect, 1, border_radius=7)
-            bx = bar_x + 6
-            for act, lbl, payload in bar_specs:
-                b_rect = pygame.Rect(bx, bar_y + 4, btn_w, 26)
+            menu_h = len(drawer_items) * row_h + (len(drawer_items) - 1) * gap + 18
+            menu_x = max(8, min(w - menu_w - 8, layer_btn_rect.right - menu_w))
+            menu_y = self.TOP_H + 4
+            menu_rect = pygame.Rect(menu_x, menu_y, menu_w, menu_h)
+            menu_bg = pygame.Surface(menu_rect.size, pygame.SRCALPHA)
+            menu_bg.fill((10, 26, 35, 242))
+            surface.blit(menu_bg, menu_rect.topleft)
+            pygame.draw.rect(surface, BORDER_STRONG, menu_rect, 1, border_radius=8)
+            iy = menu_y + 7
+            for idx, (act, lbl, payload) in enumerate(drawer_items):
+                if idx == len(drawer_items) - 1:
+                    pygame.draw.line(surface, BORDER_SUBTLE, (menu_x + 8, iy), (menu_x + menu_w - 8, iy), 1)
+                    iy += 5
+                item_rect = pygame.Rect(menu_x + 7, iy, menu_w - 14, row_h)
                 draw_button(
                     surface,
                     fonts,
-                    b_rect,
+                    item_rect,
                     lbl,
                     active=(payload is not None and map_mode == payload),
-                    hovered=b_rect.collidepoint(mouse_pos),
-                    font_size=11,
+                    hovered=item_rect.collidepoint(mouse_pos),
+                    font_size=12,
                 )
-                hits.append(HitButton(act, b_rect, payload=payload))
-                bx += btn_w + gap
+                hits.append(HitButton(act, item_rect, payload=payload))
+                iy += row_h + gap
 
         # 5. Toast banner
         if session.toast_text:
