@@ -27,7 +27,7 @@ from desktop.theme import (
 from worldgen import DIR_EVEN, DIR_ODD, hex_distance
 
 SQRT3 = math.sqrt(3.0)
-ATLAS_RES = 16
+ATLAS_RES = 28
 HEX_UNIT_VERTICES = [
     (math.cos(math.radians(60 * i - 30)), math.sin(math.radians(60 * i - 30)))
     for i in range(6)

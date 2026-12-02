@@ -1,8 +1,10 @@
 """Main Pygame application controller, event loop, and headless smoke verification."""
 from __future__ import annotations
 
+import ctypes
 import math
 from pathlib import Path
+import sys
 from typing import Any
 
 import pygame
@@ -15,13 +17,26 @@ from desktop.ui import HitButton, HudView, LoadSaveView, MainMenuView, PauseOver
 LAYER_CYCLE = tuple(key for key, _ in MAP_LAYERS)
 
 
+def _enable_windows_hidpi() -> None:
+    """Opt into native Windows DPI awareness so DWM does not blur the Pygame surface."""
+    if sys.platform != "win32":
+        return
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
 class DesktopApp:
     """Native Pygame-CE desktop client for Project EOS."""
 
     def __init__(
         self,
-        width: int = 1440,
-        height: int = 900,
+        width: int = 1600,
+        height: int = 960,
         *,
         fullscreen: bool = False,
         headless: bool = False,
@@ -31,8 +46,17 @@ class DesktopApp:
         self.fullscreen = fullscreen
         self.headless = headless
 
+        if not headless:
+            _enable_windows_hidpi()
+
         pygame.init()
         pygame.font.init()
+        if not headless and not fullscreen:
+            info = pygame.display.Info()
+            if info.current_w > 0 and info.current_h > 0:
+                width = min(width, max(1024, int(info.current_w * 0.92)))
+                height = min(height, max(680, int(info.current_h * 0.88)))
+                self.width, self.height = width, height
         flags = pygame.FULLSCREEN if fullscreen else pygame.RESIZABLE
         self.screen = pygame.display.set_mode((width, height), flags)
         pygame.display.set_caption("Project Eos · 本地文明沙盘")
