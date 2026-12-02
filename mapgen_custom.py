@@ -584,8 +584,8 @@ def draft_report(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def write_draft_world(world: dict[str, Any]) -> Path:
-    directory = BASE_DIR / "runs" / "worlds"
+def write_draft_world(world: dict[str, Any], output_dir: str | Path | None = None) -> Path:
+    directory = Path(output_dir) if output_dir is not None else BASE_DIR / "runs" / "worlds"
     directory.mkdir(parents=True, exist_ok=True)
     digest = world["metadata"].get("draft_digest", "0")
     path = directory / f"world_draft_{world['metadata']['seed']}_{digest[:10]}.json"

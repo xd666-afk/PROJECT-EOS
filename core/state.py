@@ -22,7 +22,13 @@ from core.content import (
 from core.movement import march_days
 from core.flags import generate_flag, validate_flag
 
-BASE_DIR = Path(__file__).resolve().parents[1]
+import sys
+
+BASE_DIR = (
+    Path(sys._MEIPASS)
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS")
+    else Path(__file__).resolve().parents[1]
+)
 DEFAULT_WORLD = BASE_DIR / "output" / "world_2000BCE.json"
 DEFAULT_RULES = BASE_DIR / "config" / "rules.json"
 MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]

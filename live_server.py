@@ -36,9 +36,20 @@ from core.military import Military
 from core.simulation import Simulation
 from map_sizes import DEFAULT_MAP_SIZE, MAP_SIZES, map_size_spec
 
-BASE_DIR = Path(__file__).resolve().parent
+import sys
+
+BASE_DIR = (
+    Path(sys._MEIPASS)
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS")
+    else Path(__file__).resolve().parent
+)
+DATA_DIR = (
+    Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ProjectEos"
+    if getattr(sys, "frozen", False)
+    else BASE_DIR / "runs"
+)
 DASHBOARD_HTML = BASE_DIR / "dashboard.html"
-SAVE_DIR = BASE_DIR / "runs" / "saves"
+SAVE_DIR = DATA_DIR / "saves"
 API_PRESETS = [
     {"id": "deepseek", "label": "DeepSeek", "base_url": "https://api.deepseek.com/v1", "model": "deepseek-chat"},
     {"id": "openai", "label": "OpenAI", "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini"},
@@ -450,12 +461,16 @@ class LiveSession:
                 from mapgen_custom import build_world_from_draft, write_draft_world
 
                 world = build_world_from_draft(draft, seed=base_seed)
-                path = write_draft_world(world)
+                path = write_draft_world(world, output_dir=SAVE_DIR.parent / "worlds")
             else:
                 map_size_spec(map_size)
                 normalized = normalize_countries(countries)
                 world, path = generate_fair_world(
-                    normalized, base_seed=base_seed, generation_version="v3", map_size=map_size
+                    normalized,
+                    base_seed=base_seed,
+                    generation_version="v3",
+                    map_size=map_size,
+                    output_dir=SAVE_DIR.parent / "worlds",
                 )
             simulation = Simulation.new(world_path=path, seed=world["metadata"]["seed"])
             start_era = simulation.state.configure_starting_era(start_astronomical_year)
