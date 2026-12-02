@@ -734,7 +734,46 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
 @media(max-width:640px){:root{--rail:0px;--top:74px}.app{padding-left:0}.rail{z-index:60}.topbar{grid-template-columns:1fr auto}.hud-actions{display:none}.date{min-width:110px}.date b{font-size:11px}.timebtns .speed{display:none}.left{max-height:calc(100vh - 175px);bottom:70px;top:62px}.right{max-height:calc(100vh - 170px);top:62px;bottom:65px}.modal{bottom:56px;left:0}.modal-card{padding:14px}.modal .city-grid{grid-template-columns:1fr}.map-tools{max-width:100%;overflow:auto;flex-wrap:nowrap}.map-tools button{white-space:nowrap}}
 
 
-#techModal{width:min(1320px,calc(100vw - 350px))}#techModal .modal-card{width:100%}#techGrid{display:block}.research-current{padding:14px;background:#142c33;border:1px solid #41585c;border-radius:10px;display:grid;gap:7px}.research-current span,.research-current small{font-size:12px;color:#b5c5c4}.research-viewport{max-height:calc(100vh - 435px);min-height:220px;overflow:auto;border:1px solid #354b51;border-radius:10px;margin:10px 0;overscroll-behavior:contain}.research-graph{position:relative;background:linear-gradient(90deg,#182b31 1px,transparent 1px);background-size:246px 100%}.research-graph svg{position:absolute;inset:0;pointer-events:none}.research-column{position:absolute;top:14px;color:#8dabae;font-size:12px}.research-node{position:absolute;width:212px;height:142px;text-align:left;display:flex;flex-direction:column;gap:5px;padding:12px;border-radius:9px;border:1px solid #3b5058;border-top:3px solid var(--branch-color);background:#17282e;color:#9babad;white-space:normal;overflow:hidden}.research-node b{font-size:15px;color:#d5e1df}.research-node span{font-size:11px;line-height:1.45}.research-node small{font-size:10px}.research-node em{font-size:10px;font-style:normal}.research-node strong{font-size:10px;margin-top:auto}.research-node.available{border-color:var(--branch-color);background:#263b3c;cursor:pointer}.research-node.available strong{color:#f4d493}.research-node.researching{outline:2px solid #e4c77c;background:#304342}.research-node.known{background:#1b3832;border-color:#5d9279}.research-node.locked{background:#11252c;color:#819397;border-color:#314750}.research-node.locked b{color:#9aaeb0}.research-node.branch-dim{opacity:.22}.road-planner{padding:12px;margin-bottom:12px;border:1px solid #b39a63;border-radius:9px;background:#233333}.road-planner h3{margin:0 0 8px;font-size:14px}.road-planner p{font-size:12px;color:#c0cfcb;line-height:1.6;margin:8px 0}.road-planner .actions{display:flex;gap:7px;flex-wrap:wrap}.road-planner small{display:block;color:#c1ac83;font-size:11px;line-height:1.5;margin-top:8px}@media(max-width:850px){#techModal{width:auto}}@media(max-width:760px){#techModal .modal-card{width:100%}.research-viewport{max-height:60vh}}
+#techModal{position:fixed;inset:20px 26px;left:26px;right:26px;top:20px;bottom:20px;width:auto;max-width:none;height:auto;z-index:80;border:1px solid #4c6f7c;border-radius:14px;background:linear-gradient(165deg,#081821f7,#0b202af7);box-shadow:0 24px 80px #000d,0 0 0 9999px rgba(2,9,13,.62);overflow:hidden}
+#techModal .modal-card{width:100%;height:100%;padding:16px 24px 14px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+#techModal .modal-head{position:static;padding:0 0 10px;border-bottom:1px solid var(--line);flex:none}
+#techModal .deck-tabs{flex:none;margin:0}
+#techGrid{display:flex;flex-direction:column;flex:1;min-height:0;gap:8px}
+#techIndex{flex:1;min-height:0;overflow:auto}
+#techHint{flex:none;margin:0;font-size:11px;color:var(--muted)}
+.research-top{display:grid;grid-template-columns:minmax(260px,1fr) minmax(280px,1.25fr) auto;gap:10px;align-items:stretch;flex:none}
+.research-current{padding:10px 14px;background:#122931;border:1px solid #3f5a62;border-radius:10px;display:grid;gap:5px}
+.research-current b{font-size:13px;color:#f3e5c0}
+.research-current span,.research-current small{font-size:11.5px;color:#b5c5c4}
+.research-detail-box{padding:10px 14px;background:#0e232b;border:1px solid #2e4852;border-radius:10px;font-size:12px;line-height:1.55;color:#cad8d7;display:flex;align-items:center}
+.research-jumps{display:flex;gap:4px;flex-wrap:wrap;align-items:center;padding:6px 8px;background:#0d2129;border:1px solid #2b444d;border-radius:10px}
+.research-jumps button{min-height:28px;padding:3px 9px;font-size:11px;background:#14303a;border-color:#3b5a66;color:#d6e4e2}
+.research-jumps button:hover{border-color:#e0b668;color:#f5d99c}
+.research-viewport{flex:1;min-height:320px;max-height:none;overflow:auto;border:1px solid #354b51;border-radius:12px;margin:0;overscroll-behavior:contain;cursor:grab;background:radial-gradient(circle at 20% 20%,#112a34,#091921 70%)}
+.research-viewport.dragging{cursor:grabbing;user-select:none}
+.research-graph{position:relative;min-height:100%;background:repeating-linear-gradient(90deg,rgba(255,255,255,.018) 0 330px,rgba(0,0,0,.08) 330px 660px)}
+.research-graph svg{position:absolute;inset:0;pointer-events:none}
+.research-column{position:absolute;top:0;bottom:0;width:330px;border-right:1px dashed rgba(112,148,160,.22);pointer-events:none}
+.research-column-head{position:sticky;top:0;padding:10px 18px;background:linear-gradient(180deg,#0c212ae8,#0c212a99);border-bottom:1px solid rgba(112,148,160,.24);display:flex;justify-content:space-between;align-items:center}
+.research-column-head strong{font-size:12.5px;letter-spacing:.8px;color:#e7cf96}
+.research-column-head span{font-size:10.5px;color:#8dabae}
+.research-node{position:absolute;width:248px;height:136px;text-align:left;display:flex;flex-direction:column;gap:4px;padding:11px 13px;border-radius:10px;border:1px solid #3b5058;border-left:4px solid var(--branch-color);background:linear-gradient(160deg,#182d35,#13242b);color:#a6b7b9;white-space:normal;overflow:hidden;box-shadow:0 6px 16px rgba(0,0,0,.28);transition:transform .14s,border-color .14s,box-shadow .14s}
+.research-node:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.4)}
+.research-node b{font-size:14.5px;color:#edf4f2;letter-spacing:.3px}
+.research-node span{font-size:11px;line-height:1.4;color:#bfd0cf}
+.research-node small{font-size:10px;color:#8faab0}
+.research-node em{font-size:10px;font-style:normal;color:#e7c985}
+.research-node strong{font-size:10px;margin-top:auto;padding-top:3px;border-top:1px solid rgba(255,255,255,.07)}
+.research-node.available{border-color:var(--branch-color);background:linear-gradient(160deg,#233c41,#1b3137);cursor:pointer}
+.research-node.available strong{color:#f4d493}
+.research-node.researching{outline:2px solid #e4c77c;background:linear-gradient(160deg,#2d4544,#223738);box-shadow:0 0 22px rgba(228,199,124,.22)}
+.research-node.known{background:linear-gradient(160deg,#1a3b34,#142e28);border-color:#5d9279}
+.research-node.known strong{color:#8ad4b0}
+.research-node.locked{background:#102229;color:#7c9095;border-color:#2b414a}
+.research-node.locked b{color:#9ab0b3}
+.research-node.branch-dim{opacity:.22}
+.road-planner{padding:12px;margin-bottom:12px;border:1px solid #b39a63;border-radius:9px;background:#233333}.road-planner h3{margin:0 0 8px;font-size:14px}.road-planner p{font-size:12px;color:#c0cfcb;line-height:1.6;margin:8px 0}.road-planner .actions{display:flex;gap:7px;flex-wrap:wrap}.road-planner small{display:block;color:#c1ac83;font-size:11px;line-height:1.5;margin-top:8px}
+@media(max-width:960px){#techModal{inset:10px;left:10px;right:10px;top:10px;bottom:10px}.research-top{grid-template-columns:1fr}}
 
 </style>
 <style>
@@ -6764,6 +6803,7 @@ function tickLivingMap(ts){
   livingRafId=requestAnimationFrame(tickLivingMap);
 }
 const RESEARCH_BRANCHES={food:['农业民生','#92b77d'],industry:['生产工业','#ce9676'],statecraft:['治理商贸','#91a9d0'],transport:['交通工程','#d8b96e'],science:['科学方法','#a898d0']};
+const TECH_ERA_NAMES=['远古时代','青铜时代','古典时代','中世纪','文艺复兴','启蒙时代','工业时代','现代纪元'];
 function renderTechTree(){
   if(!STATE)return;
   const previousViewport=document.querySelector('.research-viewport');
@@ -6775,28 +6815,56 @@ function renderTechTree(){
   $('techSubtitle').textContent=`${countryMeta(selectedCountry)?.name||selectedCountry} · ${research.known.length}/${nodes.length} 项技术 · ${research.known.includes('modern_engineering')?'现代工程许可已掌握':'古代工程许可：桥梁最多 2 格'}`;
   const positions={},unlocks=techUnlockIndex();
   const maxTier=Math.max(...nodes.map(n=>n.tier));
+  const colStep=330,nodeW=248,rowStep=158,padX=36,padY=62;
   let maxRows=1;
   for(let tier=1;tier<=maxTier;tier++){
     const group=nodes.filter(n=>n.tier===tier).sort((a,b)=>Object.keys(RESEARCH_BRANCHES).indexOf(a.branch)-Object.keys(RESEARCH_BRANCHES).indexOf(b.branch));
     maxRows=Math.max(maxRows,group.length);
-    group.forEach((n,i)=>positions[n.id]={x:24+(tier-1)*246,y:54+i*168});
+    group.forEach((n,i)=>positions[n.id]={x:padX+(tier-1)*colStep,y:padY+i*rowStep});
   }
-  const width=maxTier*246+24,height=maxRows*168+64;
+  const width=maxTier*colStep+48,height=Math.max(540,maxRows*rowStep+padY+40);
   const edges=nodes.flatMap(n=>n.requires.map(parent=>{
     const a=positions[parent],b=positions[n.id],lit=research.known.includes(parent),color=RESEARCH_BRANCHES[n.branch][1];
-    return `<path d="M ${a.x+212} ${a.y+65} C ${a.x+238} ${a.y+65}, ${b.x-24} ${b.y+65}, ${b.x} ${b.y+65}" fill="none" stroke="${lit?color:'#40535b'}" stroke-opacity="${lit?.7:.45}" stroke-width="${lit?2:1.3}" marker-end="url(#techArrow)"/>`;
+    const x1=a.x+nodeW,y1=a.y+68,x2=b.x,y2=b.y+68,mid=(x1+x2)/2;
+    return `<path d="M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}" fill="none" stroke="${lit?color:'#4a6069'}" stroke-opacity="${lit?.82:.48}" stroke-width="${lit?2.4:1.4}" marker-end="url(#techArrow)"/>`;
   })).join('');
-  const active=selected?`<b>研究中 · ${esc(selected.name)}</b><span>${selected.progress.toFixed(1)} / ${selected.cost} 科研点 · ${(Math.min(1,selected.progress/selected.cost)*100).toFixed(0)}%</span><div class="bar"><i style="width:${Math.min(100,selected.progress/selected.cost*100)}%"></i></div>`:'<b>选择下一项研究</b><span>亮色节点已满足全部前置条件。切换研究会保留各节点进度。</span>';
-  $('techGrid').innerHTML=`<div class="research-current">${active}<small>研究完成后等待下一次选择；AI 国家会按本国政策继续研究。</small></div><div id="researchDetail" class="hint">点选节点查看前置；点选可研究节点立即开始研究。</div><div class="research-viewport"><div class="research-graph" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}"><defs><marker id="techArrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="#71878b"/></marker></defs>${edges}</svg>${Array.from({length:maxTier},(_,i)=>`<span class="research-column" style="left:${24+i*246}px">第 ${i+1} 层</span>`).join('')}${nodes.map(n=>{
+  const active=selected?`<b>研究中 · ${esc(selected.name)}</b><span>${selected.progress.toFixed(1)} / ${selected.cost} 科研点 · ${(Math.min(1,selected.progress/selected.cost)*100).toFixed(0)}%</span><div class="bar"><i style="width:${Math.min(100,selected.progress/selected.cost*100)}%"></i></div>`:'<b>选择下一项研究</b><span>亮色节点已满足全部前置条件，切换研究保留原有进度。</span>';
+  const jumps=Array.from({length:maxTier},(_,i)=>`<button type="button" data-tier-jump="${i}">${TECH_ERA_NAMES[i]||`第${i+1}层`}</button>`).join('');
+  const columns=Array.from({length:maxTier},(_,i)=>`<div class="research-column" style="left:${i*colStep}px"><div class="research-column-head"><strong>${TECH_ERA_NAMES[i]||`第 ${i+1} 时代`}</strong><span>第 ${i+1} 层</span></div></div>`).join('');
+  $('techGrid').innerHTML=`<div class="research-top"><div class="research-current">${active}</div><div id="researchDetail" class="research-detail-box">点选节点查看前置条件与解锁内容；点选亮色可研究节点立即开始研究。支持按住空白处左右拖拽或滚轮横向浏览。</div><div class="research-jumps">${jumps}</div></div><div class="research-viewport"><div class="research-graph" style="width:${width}px;height:${height}px">${columns}<svg width="${width}" height="${height}"><defs><marker id="techArrow" markerWidth="8" markerHeight="8" refX="7" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7" fill="#89a6ad"/></marker></defs>${edges}</svg>${nodes.map(n=>{
     const pos=positions[n.id],branch=RESEARCH_BRANCHES[n.branch];
     const gates=n.legacy?(unlocks[`${n.legacy.field}:${n.legacy.level}`]||[]):[];
     const status={known:'已掌握',available:'可研究 · 点击开始',researching:'正在研究',locked:'缺少前置'}[n.status];
     return `<button class="research-node ${n.status}" data-research-node="${n.id}" data-branch="${n.branch}" style="left:${pos.x}px;top:${pos.y}px;--branch-color:${branch[1]}" title="前置：${n.requires.map(id=>byId[id].name).join('、')||'无'}"><small>${branch[0]} · ${n.cost} 科研点</small><b>${esc(n.name)}</b><span>${esc(n.effect)}</span>${gates.length?`<em>${gates.map(g=>esc(g.label)).join(' · ')}</em>`:''}<strong>${status}${n.progress>0&&n.status!=='known'?` · 已投入 ${n.progress.toFixed(1)}`:''}</strong></button>`;
   }).join('')}</div></div>`;
-  $('techHint').innerHTML='连线表示前置依赖，跨分支连线需要同时掌握多项技术。道路许可直接由研究节点授予；现代道路工程需要蒸汽、科学、财政与桥梁等基础。可向右滚动查看后续技术。';
+  $('techHint').innerHTML='文明 6 式横向科技树：支持鼠标按住空白区域拖拽、滚轮横向滚动，或点击右上方时代快捷按钮快速跳转。';
   applyTechFilter();
   const viewport=document.querySelector('.research-viewport');
   if(previousScroll&&viewport){viewport.scrollLeft=previousScroll.left;viewport.scrollTop=previousScroll.top;}
+  if(viewport){
+    viewport.addEventListener('wheel',e=>{
+      if(Math.abs(e.deltaY)>Math.abs(e.deltaX)&&viewport.scrollWidth>viewport.clientWidth){
+        e.preventDefault();viewport.scrollLeft+=e.deltaY;
+      }
+    },{passive:false});
+    let panStart=null;
+    viewport.addEventListener('pointerdown',e=>{
+      if(e.button!==0||e.target.closest('button'))return;
+      panStart={x:e.clientX,y:e.clientY,sl:viewport.scrollLeft,st:viewport.scrollTop};
+      viewport.classList.add('dragging');viewport.setPointerCapture(e.pointerId);
+    });
+    viewport.addEventListener('pointermove',e=>{
+      if(!panStart)return;
+      viewport.scrollLeft=panStart.sl-(e.clientX-panStart.x);
+      viewport.scrollTop=panStart.st-(e.clientY-panStart.y);
+    });
+    const endPan=e=>{if(!panStart)return;panStart=null;viewport.classList.remove('dragging');try{viewport.releasePointerCapture(e.pointerId);}catch(_){}};
+    viewport.addEventListener('pointerup',endPan);
+    viewport.addEventListener('pointercancel',endPan);
+  }
+  for(const jumpBtn of document.querySelectorAll('[data-tier-jump]'))jumpBtn.onclick=()=>{
+    if(viewport)viewport.scrollTo({left:Number(jumpBtn.dataset.tierJump)*colStep,behavior:'smooth'});
+  };
   for(const button of document.querySelectorAll('[data-research-node]'))button.onclick=async()=>{
     const node=byId[button.dataset.researchNode];
     $('researchDetail').textContent=`${node.name}：${node.effect}。前置：${node.requires.map(id=>`${byId[id].name}${research.known.includes(id)?'（已掌握）':'（未掌握）'}`).join('、')||'无'}。`;
