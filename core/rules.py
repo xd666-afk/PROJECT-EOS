@@ -159,36 +159,14 @@ class RuleEngine:
             return {"city_id": city.city_id, "tile": action["tile"], "city_tiles": len(city.tiles)}
         if action_type == "SETTLE":
             coord = (action["tile"]["col"], action["tile"]["row"])
-            tile = self.state.world.tile(coord)
-            if not tile["land"]:
-                if tile.get("lake"):
-                    raise ActionRejected("LAKE_TILE", "不能在内湖水面建立前哨；请选择相邻的干燥陆地")
-                raise ActionRejected("INVALID_TERRAIN", "不能在海域建立前哨")
-            occupied_by = next(
-                (
-                    other.country_id for other in self.state.countries.values()
-                    if coord in other.tiles
-                ),
-                None,
-            )
-            if occupied_by is not None:
-                raise ActionRejected("TILE_ALREADY_OWNED", f"地块已属于 {occupied_by}")
-            if tile.get('lake') or tile['biome']=='lake':
-                raise ActionRejected('LAKE_TILE','不能在湖泊水面上建城；请选择岸上陆地')
-            if tile["river"]:
-                raise ActionRejected("RIVER_TILE", "不能在河道水面上建城；请选择相邻的干燥陆地")
-            if not any(hex_distance(coord, own) == 1 for own in country.tiles):
-                raise ActionRejected("NOT_ADJACENT", "前哨必须与本国现有领土相邻")
-            expansion = self.state.config["expansion"]
-            from core.frontier import effective_max_outposts
-            max_outposts = effective_max_outposts(country, self.state.config)
-            if len(country.outposts) >= max_outposts:
-                raise ActionRejected("OUTPOST_LIMIT", f"已达到当前帝国行政承载上限（{max_outposts} 座新城）")
-            if country.population < expansion["minimum_population"]:
-                raise ActionRejected("POPULATION_REQUIRED", "人口不足以支持开拓")
-            cost = float(expansion["treasury_cost"])
-            if country.treasury + 1e-9 < cost:
-                raise ActionRejected("INSUFFICIENT_TREASURY", f"开拓需要 {cost} 财政单位")
+            force = bool(action.get("force", False))
+            from core.frontier import evaluate_settle_site
+            site = evaluate_settle_site(self.state, country, coord, force=force)
+            if not site["exec_allowed"]:
+                raise ActionRejected(site["exec_reason_code"], site["exec_reason"])
+            cost = float(site["total_cost"])
+            food_cost = float(site["food_cost"])
+            stability_penalty = float(site["stability_penalty"])
             def _city_name(tile: dict[str, Any], ordinal: int) -> str:
                 roots = {
                     "grassland": "青原", "forest": "林湾", "savanna": "金野",
@@ -198,14 +176,19 @@ class RuleEngine:
                 root = roots.get(tile["biome"], "新地")
                 return f"{root}城" if ordinal <= 1 else f"{root}城{ordinal}"
 
-            country.treasury -= cost
+            country.treasury = round(max(0.0, country.treasury - cost), 6)
+            if food_cost > 0.0:
+                country.food = round(max(0.0, country.food - food_cost), 6)
+                from core.logistics import reconcile_stocks
+                reconcile_stocks(country)
+            if stability_penalty > 0.0:
+                country.stability = round(max(0.0, country.stability - stability_penalty), 4)
             country.tiles.append(coord)
             country.outposts.append(coord)
             occupied = {
                 cell for entity in self.state.countries.values() for cell in entity.tiles
             }
             claimed = [coord]
-            from worldgen import neighbors
             queue = [coord]
             while queue and len(claimed) < self.state.config["expansion"].get("city_tiles", 5):
                 current = queue.pop(0)
@@ -214,8 +197,8 @@ class RuleEngine:
                         break
                     if neighbor in occupied or neighbor in claimed:
                         continue
-                    tile = self.state.world.tile(neighbor)
-                    if not tile["land"]:
+                    nb_tile = self.state.world.tile(neighbor)
+                    if not nb_tile["land"]:
                         continue
                     claimed.append(neighbor)
                     country.tiles.append(neighbor)
@@ -249,12 +232,18 @@ class RuleEngine:
                     for cell in claimed
                 },
                 managed_by=source_city.managed_by,
+                livability=float(site["initial_livability"]),
+                unrest=float(site["initial_unrest"]),
             )
             country.cities.append(city)
             self.state.record(
                 "city_founded", country_id=actor, city_id=city.city_id,
                 name=city.name, population=settlers, tiles=len(claimed),
                 tile={"col": coord[0], "row": coord[1]},
+                forced=bool(force and site["requires_force"]),
+                site_grade=site["grade"],
+                stability_penalty=stability_penalty,
+                initial_unrest=float(site["initial_unrest"]),
             )
             self.state.record(
                 "outpost_founded",
@@ -262,8 +251,17 @@ class RuleEngine:
                 tile=action["tile"],
                 cost=cost,
                 total_outposts=len(country.outposts),
+                forced=bool(force and site["requires_force"]),
             )
-            return {"tile": action["tile"], "cost": cost, "outposts": len(country.outposts)}
+            return {
+                "tile": action["tile"],
+                "cost": cost,
+                "food_cost": food_cost,
+                "stability_penalty": stability_penalty,
+                "forced": bool(force and site["requires_force"]),
+                "site_grade": site["grade"],
+                "outposts": len(country.outposts),
+            }
         if action_type == "BUILD_ROAD_ROUTE":
             from core.construction import refresh_queue_statuses
             from core.road_planner import plan, enqueue
@@ -826,6 +824,14 @@ class RuleEngine:
                 continue
             target = choose_frontier(self.state, country)
             if target is None:
+                continue
+            from core.frontier import evaluate_settle_site
+            site = evaluate_settle_site(self.state, country, target, force=False)
+            if site["hard_blocked"] or site["requires_force"]:
+                continue
+            if len(country.cities) >= 2 and site["min_city_distance"] is not None and site["min_city_distance"] < 4:
+                continue
+            if country.treasury < float(site["total_cost"]) + reserve:
                 continue
             result = self.apply_action(
                 country.country_id,

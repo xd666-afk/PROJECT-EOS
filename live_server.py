@@ -1218,6 +1218,20 @@ class LiveSession:
                 )
             return {"ok": bool(quote.get("valid")), "quote": quote, **({} if quote.get("valid") else {"code": quote.get("reason_code"), "error": quote.get("reason")})}
 
+    def settle_preview(self, actor, tile):
+        from core.frontier import evaluate_settle_site
+        with self.lock:
+            if actor != self.player_country or actor not in self.simulation.state.countries:
+                return {"ok": False, "error": "请先接管国家再评估建城选址"}
+            if not isinstance(tile, dict) or "col" not in tile or "row" not in tile:
+                return {"ok": False, "code": "INVALID_PARAMETER", "error": "tile 必须包含 col 与 row"}
+            col, row = tile.get("col"), tile.get("row")
+            if isinstance(col, bool) or isinstance(row, bool) or not isinstance(col, int) or not isinstance(row, int):
+                return {"ok": False, "code": "INVALID_PARAMETER", "error": "tile 的 col 与 row 必须是整数"}
+            country = self.simulation.state.countries[actor]
+            site = evaluate_settle_site(self.simulation.state, country, (col, row), force=False)
+            return {"ok": True, "site": site}
+
     def map_preview(self, draft: dict) -> dict:
         """Playability report for a painted draft — pure, so hovering never blocks the sim."""
         from mapgen_custom import draft_report
@@ -1532,7 +1546,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in {
             "/api/control", "/api/action", "/api/agents", "/api/agents/test",
             "/api/agents/budget", "/api/agents/personality", "/api/new_game", "/api/saves",
-            "/api/map_preview", "/api/march_preview", "/api/road_preview", "/api/building_preview",
+            "/api/map_preview", "/api/march_preview", "/api/road_preview", "/api/building_preview", "/api/settle_preview",
             "/api/country/flag", "/api/flags/preview",
             "/api/situations", "/api/chronicle/export", "/api/chronicle/compile",
             "/api/settings/api", "/api/settings/api/test",
@@ -1626,6 +1640,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.session.road_preview(str(payload.get("actor", "")), payload.get("from"), payload.get("to"))
             elif self.path == "/api/building_preview":
                 result = self.session.building_preview(str(payload.get("actor", "")), payload.get("tile"), payload.get("building"))
+            elif self.path == "/api/settle_preview":
+                result = self.session.settle_preview(str(payload.get("actor", "")), payload.get("tile"))
             elif self.path == "/api/action":
                 result = self.session.player_action(
                     str(payload.get("actor", "")), payload.get("action")

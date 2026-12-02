@@ -820,16 +820,28 @@ class HeuristicAgent(CountryAgent):
         candidates = observation.get("frontier_candidates") or []
         if not candidates:
             return None
+        # Prevent AI city spam: prefer >=5 hex spacing and skip crowded (<4) sites once realm has >=2 cities
+        city_count = len(country.get("cities", ()))
+        viable = [
+            tile for tile in candidates
+            if float(tile.get("total_cost", expansion["treasury_cost"])) + profile["expand_reserve"] <= country["treasury"]
+            and (city_count < 2 or (tile.get("min_city_distance") is None or int(tile["min_city_distance"]) >= 4))
+        ]
+        if not viable:
+            return None
+        wide = [tile for tile in viable if tile.get("min_city_distance") is None or int(tile["min_city_distance"]) >= 5]
+        pool = wide if wide else viable
         s_rng = self._decision_rng(observation, "settle", cycle_days=90)
         scored = [
             (
-                (3.0 if tile.get("river") else 0.0)
+                float(tile.get("site_score", 50.0)) * 0.2
+                + (3.0 if tile.get("river") else 0.0)
                 + (2.0 if tile.get("biome") == "grassland" else (1.2 if tile.get("biome") in {"forest", "savanna", "wetland"} else 0.0)),
                 tile,
             )
-            for tile in candidates
+            for tile in pool
         ]
-        target = weighted_top_pick(scored, s_rng, top_k=2, margin=2.2, temperature=1.4)
+        target = weighted_top_pick(scored, s_rng, top_k=2, margin=2.8, temperature=1.5)
         return {"type": "SETTLE", "tile": {"col": target["col"], "row": target["row"]}}
 
     def _workers(self, country: dict[str, Any]) -> dict[str, float]:

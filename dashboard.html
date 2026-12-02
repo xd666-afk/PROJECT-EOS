@@ -805,6 +805,19 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
 .sim-link-alert.cut{border-color:#c9584a;background:#311618;color:#f7b9b0}
 .sim-link-alert.ruin{border-color:#c98a4a;background:#2e2014;color:#f4d0a4}
 .sim-link-alert.fort{border-color:#4d8c78;background:#102b24;color:#b2ebd8}
+.settle-grade{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:6px;font-weight:700;font-size:11px;border:1px solid #41626c;background:#112832;color:#e8dfbe}
+.settle-grade.gS,.settle-grade.gA{border-color:#53996c;background:#122e22;color:#aef0be}
+.settle-grade.gB{border-color:#5b8899;background:#122933;color:#c2e2ec}
+.settle-grade.gC{border-color:#b88d48;background:#2e2414;color:#f5d59c}
+.settle-grade.gD{border-color:#b85549;background:#321719;color:#f7b4ab}
+.settle-group-title{font-size:10.5px;color:#93aeb0;margin:6px 0 3px;font-weight:600;letter-spacing:.3px}
+.settle-factor{display:flex;justify-content:space-between;gap:8px;font-size:11px;padding:3px 6px;border-radius:5px;background:#0a1c24;border-left:3px solid #4d6a73;margin-bottom:3px;color:#cfe0df}
+.settle-factor.good{border-left-color:#5eb87d}
+.settle-factor.warn{border-left-color:#d8a956}
+.settle-factor.bad{border-left-color:#d95d52;background:#241316}
+.settle-factor small{color:#9ab2b3;text-align:right}
+.settle-penalty-box{margin-top:6px;padding:7px 9px;border-radius:7px;background:#281517;border:1px solid #964940;font-size:11px;line-height:1.5;color:#f4c5bd}
+.settle-force-btn{background:linear-gradient(180deg,#d96c4f,#a43c2a)!important;color:#fff6ef!important;border-color:#f09c84!important;font-weight:700!important}
 .rci-panel{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px;border-radius:8px;background:#081920;border:1px solid #243e48}
 .rci-col{display:flex;flex-direction:column;align-items:center;gap:4px}
 .rci-track{width:22px;height:66px;background:#0e252e;border:1px solid #233c46;border-radius:5px;position:relative;overflow:hidden}
@@ -2204,22 +2217,30 @@ function settleConditions(tile){
   if(!tile?.land||!STATE?.player_country)return empty;
   const country=STATE.countries[STATE.player_country];
   const expansion=STATE.expansion||{};
+  const maxOut=country.empire_capacity?.max_outposts??expansion.max_outposts??4;
   const adjacent=(country.tiles||[]).some(coord=>hexDistance([tile.col,tile.row],coord)===1);
   const unowned=!tile.owner;
   const dryLand=!tile.river&&!tile.lake;
-  const outpostOk=(country.outposts||[]).length<(expansion.max_outposts??4);
+  let minCityDist=99;
+  for(const c of Object.values(STATE.countries||{}))for(const city of (c.cities||[])){
+    const d=hexDistance([tile.col,tile.row],city.center);
+    if(d<minCityDist)minCityDist=d;
+  }
+  const distOk=minCityDist>=3;
+  const outpostOk=(country.outposts||[]).length<maxOut;
   const popOk=country.population>=(expansion.minimum_population??10000);
   const cost=expansion.treasury_cost??35;
   const moneyOk=country.treasury>=cost;
   const checks=[
     {label:'与本国领土相邻',ok:adjacent},
     {label:'地块无归属',ok:unowned},
-    {label:'不是河道水面',ok:dryLand},
-    {label:`新建城市 ${(country.outposts||[]).length} / ${expansion.max_outposts??4}`,ok:outpostOk},
+    {label:'不是河道/湖泊水面',ok:dryLand},
+    {label:`距最近城市 ${minCityDist<99?minCityDist+' 格':'—'}（至少 3 格）`,ok:distOk},
+    {label:`新建城市 ${(country.outposts||[]).length} / ${maxOut}`,ok:outpostOk},
     {label:`人口 ≥ ${fmtInt(expansion.minimum_population??10000)}`,ok:popOk},
     {label:`国库 ≥ ${cost}（现有 ${fmtNum(country.treasury,1)}）`,ok:moneyOk},
   ];
-  return {adjacent,ok:adjacent&&unowned&&dryLand&&outpostOk&&popOk&&moneyOk,checks,cost};
+  return {adjacent,ok:adjacent&&unowned&&dryLand&&distOk&&outpostOk&&popOk&&moneyOk,checks,cost,minCityDist,maxOut};
 }
 function canSettleHere(tile){
   return settleConditions(tile).ok;
@@ -3951,9 +3972,9 @@ function renderRight(){
       ${tileStrikeCard(tile,tilePrice(tile))}
       ${tileFieldCard(tile,tilePrice(tile))}
       </div><div data-inspect-section="build">${waterTile(tile)?'<div class="hint water-building-notice">水面不能放置建筑或城市分区，请选择岸上陆地。跨河道路须另满足桥梁许可。</div>':''}${roadPlannerCard(tile,owned)}${roadUpgradeCard}<div id="buildPreviewBox" class="preview-box" hidden></div>${owned?`<div class="sect"><span>可执行操作</span><span>玩家模式</span></div><div class="build-card">${buildRows||'<div class="build-option solo"><span class="hint">此地形暂无可建设施</span></div>'}</div>`:
-        (settle.adjacent?`<div class="sect"><span>建立新城</span><span>${settle.cost} 财政</span></div>
-          <div class="build-card">
-            <div class="build-option row"><div><b>建立新城</b><small>在相邻无主地块建城，自动纳入约 5 格城域并计入新城上限</small></div><button id="settleBtn" ${settle.ok?'':'disabled'}>${settle.ok?'建城':'条件不足'}</button></div>
+        (settle.adjacent?`<div class="sect"><span>建城选址评估</span><span id="settleCostLabel">${settle.cost} 财政</span></div>
+          <div class="build-card" id="settleSiteCard">
+            <div class="build-option row"><div><b>正在评估自然与人为选址条件…</b><small>检查水源、地貌、城距、道路与承载上限</small></div><button id="settleBtn" ${settle.ok?'':'disabled'}>${settle.ok?'建城':'条件不足'}</button></div>
             <div class="settle-conditions">${settle.checks.map(check=>`<div class="settle-check ${check.ok?'ok':'bad'}"><i></i>${esc(check.label)}<span>${check.ok?'已满足':'未满足'}</span></div>`).join('')}</div>
           </div>`:
         `<div class="observer-note"><b>${STATE.player_country?'不可建城':'观战视角'}</b>${STATE.player_country?'此处已有主权，或不与本国领土相邻。建城地块必须与本国领土直接相邻。':'只有接管一个国家后，才能建城或建设。'}</div>`)}
@@ -3981,6 +4002,58 @@ function renderRight(){
     }
     const settleBtn=$('settleBtn');
     if(settleBtn)settleBtn.onclick=()=>submitPlayerAction({type:'SETTLE',tile:{col:tile.col,row:tile.row}},'新城已建立，城域已划入国界');
+    if(settle.adjacent&&STATE.player_country&&$('settleSiteCard')){
+      const reqTileKey=`${tile.col},${tile.row}`;
+      fetch('/api/settle_preview',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({actor:STATE.player_country,tile:{col:tile.col,row:tile.row}}),
+      }).then(r=>r.json()).then(data=>{
+        const card=$('settleSiteCard');
+        if(!card||!selectedTile||`${selectedTile[0]},${selectedTile[1]}`!==reqTileKey||!data.ok||!data.site)return;
+        const s=data.site;
+        const costLbl=$('settleCostLabel');
+        if(costLbl)costLbl.textContent=`${s.total_cost} 财政${s.food_cost>0?` · ${s.food_cost} 粮`:''}`;
+        const renderFactor=f=>`<div class="settle-factor ${f.status}"><span>${esc(f.label)}</span><small>${esc(f.detail)}</small></div>`;
+        let actionBtn='';
+        if(s.hard_blocked){
+          actionBtn=`<button disabled title="${esc(s.hard_reason||'')}">不可建城</button>`;
+        }else if(s.requires_force){
+          actionBtn=`<button id="settleForceBtn" class="settle-force-btn" ${s.can_settle_force?'':'disabled'}>${s.can_settle_force?'硬吃惩罚强建':'资源不足'}</button>`;
+        }else{
+          actionBtn=`<button id="settleBtn" class="primary" ${s.can_settle_normal?'':'disabled'}>${s.can_settle_normal?'建立新城':'资源不足'}</button>`;
+        }
+        const penaltyParts=[];
+        if(s.total_cost>s.base_cost)penaltyParts.push(`财政增至 <b>${s.total_cost}</b>（基准 ${s.base_cost}）`);
+        if(s.food_cost>0)penaltyParts.push(`额外耗粮 <b>${s.food_cost}</b>`);
+        if(s.stability_penalty>0)penaltyParts.push(`全国稳定 <b>-${s.stability_penalty}</b>`);
+        if(s.initial_livability<60)penaltyParts.push(`初始宜居 <b>${s.initial_livability}</b>`);
+        if(s.initial_unrest>0)penaltyParts.push(`初始动荡 <b>+${s.initial_unrest}</b>`);
+        const penaltyHtml=s.hard_blocked
+          ?`<div class="settle-penalty-box"><b>硬性禁建：</b>${esc(s.hard_reason||'不满足基础建城条件')}</div>`
+          :(penaltyParts.length?`<div class="settle-penalty-box"><b>${s.requires_force?'强建将硬吃以下惩罚':'本选址附加惩罚'}：</b>${penaltyParts.join(' · ')}${s.requires_force?`<br><small>触发原因：${esc((s.force_reasons||[]).join('、'))}</small>`:''}</div>`:'');
+        card.innerHTML=`
+          <div class="build-option row">
+            <div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <span class="settle-grade g${esc(s.grade)}">${esc(s.grade)} 级 · ${esc(s.grade_label)}</span>
+                <small>评分 ${s.score}/100 · 距最近城 ${s.min_city_distance!=null?s.min_city_distance+' 格':'—'}</small>
+              </div>
+            </div>
+            ${actionBtn}
+          </div>
+          <div class="settle-group-title">自然条件</div>
+          ${(s.natural_factors||[]).map(renderFactor).join('')}
+          <div class="settle-group-title">人为与行政条件</div>
+          ${(s.manmade_factors||[]).map(renderFactor).join('')}
+          ${penaltyHtml}
+        `;
+        const bNorm=$('settleBtn');
+        if(bNorm)bNorm.onclick=()=>submitPlayerAction({type:'SETTLE',tile:{col:tile.col,row:tile.row}},'新城已建立，城域已划入国界');
+        const bForce=$('settleForceBtn');
+        if(bForce)bForce.onclick=()=>submitPlayerAction({type:'SETTLE',tile:{col:tile.col,row:tile.row},force:true},'已硬吃惩罚强建新城！注意稳住国内秩序');
+      }).catch(()=>{});
+    }
     for(const btn of document.querySelectorAll('[data-strike]')){
       btn.onclick=()=>submitPlayerAction({
         type:'MILITARY',operation:'ATTACK',target:tile.owner,army_id:btn.dataset.strike,
@@ -4042,7 +4115,7 @@ function fmtAction(a){
 function formatEvent(e){
   if(!e)return null;const d=e.day;
   switch(e.type){
-    case 'outpost_founded':return[d,`<b>${esc(e.country_id)}</b> 在 (${e.tile.col},${e.tile.row}) 建立前哨 · 国界扩展`,'build'];
+    case 'outpost_founded':return[d,`<b>${esc(countryMeta(e.country_id)?.name||e.country_id)}</b> 在 (${e.tile.col},${e.tile.row}) ${e.forced?'硬吃惩罚强建新城':'建立新城'}（花费 ${fmtNum(e.cost,1)} 财政）`,e.forced?'war':'build'];
     case 'provincial_unrest_warning':return[d,`<b>${esc(countryMeta(e.country_id)?.name||e.country_id)}</b> 行省动荡：${esc(e.city_name||e.city_id)} 不满度 ${e.unrest}%`,'war'];
     case 'country_seceded':return[d,`<b>${esc(e.parent_name||e.parent_id)}</b> 分裂！<b>${esc(e.rebel_name||e.rebel_id)}</b> 独立建国并爆发独立战争`,'war'];
     case 'construction_started':return[d,`<b>${esc(e.country_id)}</b> 开始建设 ${esc(BUILD_NAMES[e.building]||e.building)} · (${e.tile.col},${e.tile.row})`,'build'];

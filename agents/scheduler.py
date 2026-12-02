@@ -110,18 +110,33 @@ def build_observation(state, country_id: str) -> dict[str, Any]:
     owned = {coord for other in state.countries.values() for coord in other.tiles}
     frontier = []
     frontier_seen = set()
-    from worldgen import neighbors
+    from core.frontier import evaluate_settle_site
     for coord in country.tiles:
         for neighbor in state.world.neighbors(coord[0], coord[1]):
             if neighbor in owned or neighbor in frontier_seen:
                 continue
             frontier_seen.add(neighbor)
             tile = state.world.tile(neighbor)
-            if tile["land"] and not tile["river"]:
+            if tile["land"] and not tile["river"] and not tile.get("lake"):
+                site = evaluate_settle_site(state, country, neighbor, force=False)
+                if site["hard_blocked"] or site["requires_force"]:
+                    continue
                 frontier.append({
                     "col": neighbor[0], "row": neighbor[1],
                     "biome": tile["biome"], "river": tile["river"],
+                    "site_score": site["score"],
+                    "min_city_distance": site["min_city_distance"],
+                    "total_cost": site["total_cost"],
                 })
+    frontier.sort(
+        key=lambda item: (
+            1 if (item.get("min_city_distance") or 99) >= 5 else 0,
+            float(item.get("site_score", 0.0)),
+            -item["row"],
+            -item["col"],
+        ),
+        reverse=True,
+    )
     frontier = frontier[:8]
     housing = housing_capacity(country, state.config)
     food_room = food_capacity(country, state.config)

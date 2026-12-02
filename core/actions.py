@@ -97,7 +97,7 @@ def validate_action(actor: str, raw: Any, config: dict[str, Any]) -> dict[str, A
                 "rate", "field", "priority", "operation", "target", "offer_food",
                 "request_treasury", "proposal_id", "amount", "pact", "strength", "unit",
                 "focus", "city_id", "zone", "edits", "managed_by", "budget", "army_id", "recruiting",
-                "project_id", "target_tier"})
+                "project_id", "target_tier", "force"})
 
     if action_type == "NO_OP":
         _keys(raw, {"type"})
@@ -167,17 +167,23 @@ def validate_action(actor: str, raw: Any, config: dict[str, Any]) -> dict[str, A
             "building": building,
         }
     if action_type == "SETTLE":
-        _keys(raw, {"type", "tile"})
+        _keys(raw, {"type", "tile", "force"})
         tile = raw.get("tile")
         if not isinstance(tile, dict) or set(tile) != {"col", "row"}:
             raise ActionRejected("INVALID_PARAMETER", "tile 必须仅含 col、row 整数")
-        return {
+        force = raw.get("force", False)
+        if not isinstance(force, bool):
+            raise ActionRejected("INVALID_PARAMETER", "force 必须是布尔值")
+        result_action = {
             "type": action_type,
             "tile": {
                 "col": _integer(tile["col"], "col"),
                 "row": _integer(tile["row"], "row"),
             },
         }
+        if force:
+            result_action["force"] = True
+        return result_action
     if action_type == "SET_CITY_GOVERNANCE":
         _keys(raw, {"type", "city_id", "managed_by"})
         city_id = raw.get("city_id")
