@@ -15,8 +15,15 @@ def storage_capacities(country, config):
     bonuses = {"GRANARY": storage["granary_bonus"], "IRRIGATION": storage["irrigation_bonus"],
                "GREAT_GRANARY": storage["great_granary_bonus"]}
     population = sum(max(1, c.population) for c in cities)
-    local = {c.city_id: sum(bonuses.get(country.buildings.get(coord), 0) for coord in c.tiles)
-             for c in cities}
+    from core.city_plan import evaluate_city_plan
+    local = {}
+    for c in cities:
+        b_bonus = sum(bonuses.get(country.buildings.get(coord), 0) for coord in c.tiles)
+        plan_bonus = (
+            float(evaluate_city_plan(c)["effects"]["food_storage_bonus"])
+            if getattr(c, "plan", None) is not None else 0.0
+        )
+        local[c.city_id] = b_bonus + plan_bonus
     shared = max(0.0, food_capacity(country, config) - sum(local.values()))
     for city in cities:
         city.food_capacity = shared * max(1, city.population) / population + local[city.city_id]
@@ -68,7 +75,15 @@ class Logistics:
     def _refresh(self):
         state = self.state
         signature = (id(state.world), tuple(
-            (cid, tuple(c.tiles), tuple(sorted(c.buildings.items())), tuple(sorted(getattr(c, "roads", ()))), tuple(c.at_war_with))
+            (
+                cid,
+                tuple(c.tiles),
+                tuple(sorted(c.buildings.items())),
+                tuple(sorted(getattr(c, "roads", ()))),
+                tuple(c.at_war_with),
+                tuple(sorted(a.tile for a in c.armies if a.tile is not None and a.strength > 0)),
+                tuple((city.city_id, bool(city.siege)) for city in c.cities),
+            )
             for cid, c in sorted(state.countries.items())),
             tuple((key, p["status"], p["pact"], p["sender"], p["target"])
                   for key, p in sorted(state.pacts.items())))
@@ -81,9 +96,26 @@ class Logistics:
         self.roads.update(coord for c in state.countries.values() for coord in getattr(c, "roads", ()))
         self.roads.update(coord for c in state.countries.values()
                           for coord, building in c.buildings.items() if building == "ROAD")
+        self.hostile_army_tiles = {}
+        for cid, country in state.countries.items():
+            enemies = set(getattr(country, "at_war_with", ()))
+            if not enemies:
+                self.hostile_army_tiles[cid] = set()
+                continue
+            blocked = set()
+            for eid in enemies:
+                enemy = state.countries.get(eid)
+                if not enemy:
+                    continue
+                for army in enemy.armies:
+                    if army.tile is not None and army.strength > 0:
+                        blocked.add(tuple(army.tile))
+            self.hostile_army_tiles[cid] = blocked
 
-    def blocked_reason(self, country, source, target):
-        """Distinguish a closed border from a genuine water/bridge barrier."""
+    def blocked_reason(self, country, source, target, hostile_tiles=None, besieged=False):
+        """Distinguish enemy military interdiction, a closed border, or water/bridge barrier."""
+        if besieged:
+            return "城池遭敌军围困，粮道断绝", []
         previous = {source: None}
         queue = deque([source])
         while queue and target not in previous:
@@ -99,12 +131,20 @@ class Logistics:
         if target not in previous:
             return "水域或无桥河道阻断运输", []
         denied = set()
+        hit_hostile = False
+        hostile = hostile_tiles or set()
         coord = target
         while coord is not None:
+            if coord != source and coord != target and coord in hostile:
+                hit_hostile = True
             owner = self.owners.get(coord)
             if owner and not access_rights(self.state, country.country_id, owner)["civil"]:
                 denied.add(owner)
             coord = previous[coord]
+        if hit_hostile and not denied:
+            return "敌军切断陆路粮道", []
+        if not denied and hostile:
+            return "敌军切断陆路粮道", []
         names = "、".join(self.state.countries[cid].name for cid in sorted(denied))
         return f"缺少与 {names} 的开放边境或同盟", sorted(denied)
 
@@ -119,10 +159,14 @@ class Logistics:
         cities = sorted(country.cities, key=lambda c: c.city_id)
         rights = {owner: access_rights(self.state, country.country_id, owner)["civil"]
                   for owner in self.state.countries}
+        hostile = self.hostile_army_tiles.get(country.country_id, set())
         for index, source in enumerate(cities):
             targets = {c.center for c in cities[index+1:]}
             costs, previous = {source.center: 0.0}, {}
-            queue = [(0.0, source.center)]
+            if not source.siege:
+                queue = [(0.0, source.center)]
+            else:
+                queue = []
             while queue and targets:
                 cost, coord = heapq.heappop(queue)
                 if cost > costs[coord] + 1e-9:
@@ -135,6 +179,8 @@ class Logistics:
                     owner = self.owners.get(neighbor)
                     if not tile["land"] or (tile["river"] and neighbor not in self.roads):
                         continue
+                    if neighbor not in targets and neighbor in hostile:
+                        continue
                     if owner and owner != country.country_id and not rights[owner]:
                         continue
                     step = rules["road_cost"] if neighbor in self.roads else 1.0
@@ -144,7 +190,8 @@ class Logistics:
                         heapq.heappush(queue, (value, neighbor))
             for target in cities[index+1:]:
                 path = []
-                if target.center in costs:
+                besieged = bool(source.siege or target.siege)
+                if not besieged and target.center in costs:
                     path = [target.center]
                     while path[-1] != source.center:
                         path.append(previous[path[-1]])
@@ -156,12 +203,16 @@ class Logistics:
                 distance = sum((rules["road_cost"] if a in self.roads else 1.0)
                                + (rules["road_cost"] if b in self.roads else 1.0)
                                for a, b in edges) / 2
-                reason, denied = ("可运输", []) if path else self.blocked_reason(country, source.center, target.center)
+                reason, denied = ("可运输", []) if path else self.blocked_reason(
+                    country, source.center, target.center, hostile_tiles=hostile, besieged=besieged
+                )
+                interdicted = (not path) and (besieged or reason == "敌军切断陆路粮道")
                 result.append({"source": source.city_id, "target": target.city_id,
                     "path": [list(c) for c in path], "cost": round(distance, 4),
                     "capacity": capacity, "loss_rate": min(rules["max_loss"],
                     rules["base_loss"] + distance * rules["loss_per_cost"]),
                     "status": "connected" if path else "blocked",
+                    "interdicted": interdicted,
                     "reason": reason, "blocked_by": denied})
         self.cache[key] = result
         return result
@@ -219,8 +270,22 @@ class Logistics:
         for city in cities:
             city.logistics_routes = [dict(r) for r in routes if city.city_id in (r["source"], r["target"])]
             connected = any(r["status"] == "connected" for r in city.logistics_routes)
+            interdicted = bool(city.siege) or (
+                any(r.get("interdicted") for r in city.logistics_routes) and not connected
+            )
+            prev_cut = bool(getattr(city, "supply_cut", False))
+            city.supply_cut = interdicted
+            if interdicted and not prev_cut:
+                self.state.record(
+                    "city_supply_interdicted",
+                    country_id=country.country_id,
+                    city_id=city.city_id,
+                    city_name=city.name,
+                )
             if city.food_unmet > 1e-9:
                 city.logistics_status = "运力不足或全国缺粮" if connected else "运输中断：本地缺粮"
+            elif interdicted:
+                city.logistics_status = "敌军切断粮道（消耗本地库存）"
             elif city.food_imported > 1e-9:
                 city.logistics_status = "调入粮食"
             elif len(cities) > 1 and not connected:

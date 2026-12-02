@@ -1663,11 +1663,29 @@ class Military:
                     # not starved by a ledger nobody is standing around.
                     self._lift_siege(defender, city, "ring_empty")
                     continue
+                prev_progress = float(siege["progress"])
                 siege["progress"] = min(
-                    threshold, float(siege["progress"]) + ledger["daily"]
+                    threshold, prev_progress + ledger["daily"]
                 )
                 attacker.war_exhaustion += float(table["exhaustion_per_day"])
                 defender.war_exhaustion += float(table["exhaustion_per_day"])
+                # Macro->Micro: siege bombardment physically turns outer 9x9 blocks into ruins at 35% & 70%
+                for mark in (0.35, 0.70):
+                    if prev_progress < threshold * mark <= siege["progress"] < threshold:
+                        from core.urban_links import inflict_war_ruins
+                        damaged = inflict_war_ruins(
+                            city, self.state.world, count=1, reason="siege_bombard", day_index=self.state.day_index
+                        )
+                        if damaged:
+                            self.state.record(
+                                "city_war_damage",
+                                country_id=defender.country_id,
+                                attacker=attacker.country_id,
+                                city_id=city.city_id,
+                                city_name=city.name,
+                                count=len(damaged),
+                                reason="siege",
+                            )
                 if siege["progress"] + 1e-9 >= threshold:
                     self._fall_city(attacker, defender, city, siege)
 
@@ -1721,6 +1739,20 @@ class Military:
         # blockade closes here rather than starving a city that is already ours.
         self._lift_siege(defender, city, "captured")
         city.managed_by = "ai"
+        from core.urban_links import inflict_war_ruins
+        conquest_ruins = inflict_war_ruins(
+            city, self.state.world, count=2, reason="conquest", day_index=self.state.day_index
+        )
+        if conquest_ruins:
+            self.state.record(
+                "city_war_damage",
+                country_id=attacker.country_id,
+                attacker=attacker.country_id,
+                city_id=city.city_id,
+                city_name=city.name,
+                count=len(conquest_ruins),
+                reason="conquest",
+            )
         # Starved-out walls hand the camp over with the ground, so this garrison loses a city
         # and not its barracks: the same `survivor_rate` of the men still standing on that
         # ground withdraws to whatever soil the realm keeps. Keep none and they die in place.

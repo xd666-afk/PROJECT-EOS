@@ -128,6 +128,15 @@ SPECIAL_KINDS: dict[str, dict[str, Any]] = {
         "color": "#f0cf7b",
         "desc": "城市行政核心与道路网络起点，自带基础治安与卫生覆盖，不可拆除。",
     },
+    "ruin": {
+        "label": "战火废墟",
+        "short": "废墟",
+        "category": "special",
+        "cost": 0.0,
+        "upkeep": 0.0,
+        "color": "#6b544d",
+        "desc": "大地图围城或战火损毁留下的残垣，降低周边地价并增加疫病风险；可用任意建设画笔直接覆盖重建或铲平。",
+    },
 }
 
 EDITABLE_KINDS = set(PLAN_TOOLS.keys())
@@ -325,7 +334,7 @@ def evaluate_city_plan(city, world=None) -> dict[str, Any]:
                 counts[kind] += 1
                 if conn:
                     connected_counts[kind] += 1
-                elif kind != "hall":
+                elif kind not in {"hall", "ruin"}:
                     disconnected_tiles.append([x, y])
 
             eff = 1.0 if conn else 0.35
@@ -380,6 +389,12 @@ def evaluate_city_plan(city, world=None) -> dict[str, Any]:
                         if _in_bounds(nx, ny) and dist <= 3:
                             falloff = 1.0 if dist <= 1 else (0.75 if dist == 2 else 0.45)
                             granary_map[ny][nx] += 24.0 * falloff * eff
+            elif kind == "ruin":
+                for dy in range(-1, 2):
+                    for dx in range(-1, 2):
+                        nx, ny = x + dx, y + dy
+                        if _in_bounds(nx, ny):
+                            pollution_map[ny][nx] += 8.0 if (dx == 0 and dy == 0) else 4.0
 
     # Water cleanses slight pollution & adds scenic value
     water_adj = [[False for _ in range(PLAN_SIZE)] for _ in range(PLAN_SIZE)]
@@ -489,22 +504,26 @@ def evaluate_city_plan(city, world=None) -> dict[str, Any]:
     avg_res_lv = sum(res_land_values) / len(res_land_values) if res_land_values else 45.0
     connectivity_ratio = zone_connected / zone_total if zone_total > 0 else 1.0
 
+    ruin_count = counts.get("ruin", 0)
     # Baseline-centered service & livability deltas so starter layout is near-neutral (~0)
     # and smart SimCity planning yields strong visible rewards!
     security_delta = (
         (avg_res_sec - 28.0) * 0.28
         + connected_counts.get("watch", 0) * 4.0
+        - ruin_count * 1.5
         - max(0.0, (1.0 - connectivity_ratio) * 10.0)
     )
     health_delta = (
         (avg_res_hlt - 28.0) * 0.28
         + connected_counts.get("clinic", 0) * 4.5
         + connected_counts.get("park", 0) * 1.5
+        - ruin_count * 2.0
         - avg_res_poll * 0.42
     )
     livability_delta = (
         (avg_res_lv - 48.0) * 0.34
         + connected_counts.get("park", 0) * 2.2
+        - ruin_count * 2.5
         - avg_res_poll * 0.28
         - (1.0 - connectivity_ratio) * 12.0
     )
@@ -671,13 +690,14 @@ def plan_ai_step(city, country, world=None, day_index: int = 0) -> list[dict[str
     """Choose 1 smart, personality-varied SimCity edit with strict fiscal/spatial guardrails."""
     # Guardrail 1: National wartime / fiscal / famine spending brake
     at_war = bool(getattr(country, "at_war_with", ()))
+    plague_active = int(getattr(city, "plague_days", 0) or 0) > 0
     last_econ = getattr(country, "last_economy", {}) or {}
     daily_net = float(last_econ.get("treasury_income", 0.0))
     food_crisis = float(getattr(country, "food", 100.0)) < 45.0 or (
         city.food_need > 1e-9 and city.food_output / city.food_need < 0.85
     )
     min_reserve = 28.0 if at_war else (14.0 if daily_net < -0.02 else 7.0)
-    if country.treasury < min_reserve and not (food_crisis and country.treasury >= 6.0):
+    if country.treasury < min_reserve and not ((food_crisis or plague_active) and country.treasury >= 6.0):
         return []
 
     eval_data = evaluate_city_plan(city, world)
@@ -707,6 +727,16 @@ def plan_ai_step(city, country, world=None, day_index: int = 0) -> list[dict[str
         if bridge_candidates:
             tx, ty = weighted_top_pick(bridge_candidates, rng, top_k=2, margin=4.0, temperature=2.5)
             return [{"x": tx, "y": ty, "kind": "road"}]
+
+    # Peacetime reconstruction: clear war-damaged ruins so blocks can be rebuilt
+    if not at_war and not city.siege and counts.get("ruin", 0) > 0 and country.treasury >= min_reserve + 0.5:
+        ruin_tiles = [
+            (x, y) for y in range(PLAN_SIZE) for x in range(PLAN_SIZE)
+            if cells[y][x] == "ruin"
+        ]
+        if ruin_tiles:
+            rx, ry = min(ruin_tiles, key=lambda pt: (abs(pt[0] - 4) + abs(pt[1] - 4), pt[1], pt[0]))
+            return [{"x": rx, "y": ry, "kind": "empty"}]
 
     # Collect empty buildable tiles already adjacent to connected roads
     road_ready: list[tuple[int, int]] = []
@@ -760,7 +790,9 @@ def plan_ai_step(city, country, world=None, day_index: int = 0) -> list[dict[str
 
     # Build scored candidate kinds (hard emergencies first, then weighted RCI + style variety)
     desired_kind: str | None = None
-    if food_crisis:
+    if plague_active and counts.get("clinic", 0) < 2 and country.treasury >= 6.0:
+        desired_kind = "clinic"
+    elif food_crisis:
         desired_kind = "farm"
     elif eval_data["avg_pollution"] >= 20.0 and counts.get("park", 0) < 4 and civic_affordable:
         desired_kind = "park"
@@ -792,7 +824,7 @@ def plan_ai_step(city, country, world=None, day_index: int = 0) -> list[dict[str
     if not desired_kind:
         return []
     cost = float(PLAN_TOOLS[desired_kind]["cost"])
-    if country.treasury < cost + (4.0 if food_crisis else min_reserve * 0.7):
+    if country.treasury < cost + (3.0 if (food_crisis or plague_active) else min_reserve * 0.7):
         return []
 
     # Guardrail 5: Spatial safety filters before picking a tile

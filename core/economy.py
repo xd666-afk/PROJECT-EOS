@@ -242,6 +242,7 @@ class Economy:
                     0.75,
                     min(1.0, 0.75 + city.security / service_settings["base"] * 0.25),
                 )
+                * (0.80 if int(getattr(city, "plague_days", 0) or 0) > 0 else 1.0)
                 for city in country.cities
             ) / population_total
             tax_income *= security_tax_factor

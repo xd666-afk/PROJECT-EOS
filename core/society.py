@@ -9,6 +9,10 @@ from typing import Any
 from core.city_plan import evaluate_city_plan
 from core.state import tile_key
 from core.terrain import is_water, river_bank
+from core.urban_links import (
+    city_plague_risk as _city_plague_risk,
+    city_siege_interior_factor as _city_siege_interior_factor,
+)
 
 FOOD_BUILDINGS = {"FARM", "GRANARY", "IRRIGATION", "GREAT_GRANARY"}
 MINING_BUILDINGS = {"MINE", "WORKSHOP", "GREAT_FORGE"}
@@ -42,12 +46,18 @@ def housing_capacity(country, config: dict[str, Any]) -> float:
 def food_capacity(country, config: dict[str, Any]) -> float:
     storage = config["food_storage"]
     counts = building_counts(country)
+    plan_hub_bonus = sum(
+        float(evaluate_city_plan(city)["effects"]["food_storage_bonus"])
+        for city in getattr(country, "cities", ())
+        if getattr(city, "plan", None) is not None
+    )
     total = (
         storage["base_capacity"]
         + country.population / 1000.0 * storage["per_1000_population"]
         + counts.get("GRANARY", 0) * storage["granary_bonus"]
         + counts.get("IRRIGATION", 0) * storage["irrigation_bonus"]
         + counts.get("GREAT_GRANARY", 0) * storage["great_granary_bonus"]
+        + plan_hub_bonus
     )
     return round(total, 2)
 
@@ -125,6 +135,8 @@ def city_service_targets(city, country, config: dict[str, Any], world=None) -> d
         0.0, city.population / 1000.0 - city_housing(city, country, config, world)
     )
     industry = zones.get("industry", 0)
+    plague_active = int(getattr(city, "plague_days", 0) or 0) > 0
+    supply_cut = bool(getattr(city, "supply_cut", False))
     security = (
         settings["base"]
         + counts.get("TEMPLE", 0) * settings["temple_security"]
@@ -134,6 +146,7 @@ def city_service_targets(city, country, config: dict[str, Any], world=None) -> d
         - crowding * settings["crowding_security_penalty"]
         + settings["budget_security"].get(city.budget, 0.0)
         + plan_effects["security_delta"]
+        - (8.0 if supply_cut else 0.0)
     )
     food_deficit = (
         settings["food_deficit_health_penalty"]
@@ -151,6 +164,7 @@ def city_service_targets(city, country, config: dict[str, Any], world=None) -> d
         - food_deficit
         + settings["budget_health"].get(city.budget, 0.0)
         + plan_effects["health_delta"]
+        - (18.0 if plague_active else 0.0)
     )
     return {
         "security": round(max(5.0, min(95.0, security)), 2),
@@ -187,6 +201,10 @@ def city_livability_target(city, country, config: dict[str, Any], world=None) ->
     target += (city.security - service_base) * 0.08
     target += (city.health - service_base) * 0.08
     target += plan_effects["livability_delta"]
+    if int(getattr(city, "plague_days", 0) or 0) > 0:
+        target -= 14.0
+    if bool(getattr(city, "supply_cut", False)):
+        target -= 6.0
     target -= max(0.0, city.population / 1000.0 - city_housing(city, country, config, world)) * 2
     return max(10.0, min(95.0, target))
 
@@ -308,6 +326,11 @@ def city_static_metrics(city, country, world, config: dict[str, Any]) -> dict[st
         "zones": {
             tile_key(coord): city.zones.get(coord, "unzoned") for coord in city.tiles
         },
+        "plague_days": int(getattr(city, "plague_days", 0) or 0),
+        "plague_risk": _city_plague_risk(city, country, config, world),
+        "supply_cut": bool(getattr(city, "supply_cut", False)),
+        "war_ruins": int((plan_data.get("counts") or {}).get("ruin", 0)),
+        "siege_interior_factor": _city_siege_interior_factor(city, world),
         "plan": plan_data,
     }
 

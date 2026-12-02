@@ -90,6 +90,10 @@ def update_provincial_unrest(state: Any) -> list[dict[str, Any]]:
                 delta += 0.05
             if city.food_unmet > 0.0:
                 delta += 0.06
+            if bool(getattr(city, "supply_cut", False)):
+                delta += 0.05
+            if int(getattr(city, "plague_days", 0) or 0) > 0:
+                delta += 0.04
             if city.budget == "austerity":
                 delta += 0.03
 

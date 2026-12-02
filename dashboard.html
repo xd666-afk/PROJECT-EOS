@@ -799,6 +799,12 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
 .sim-canvas-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
 #cityPlanCanvas{width:100%;height:100%;max-width:620px;max-height:620px;aspect-ratio:1/1;display:block;border-radius:8px;cursor:crosshair;touch-action:none}
 .sim-drag-pill{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:#0b1e27ee;border:1px solid var(--accent);border-radius:99px;padding:4px 12px;font-size:11.5px;color:#f5e4b7;pointer-events:none;box-shadow:0 6px 20px #0009}
+.sim-link-alerts{display:flex;gap:6px;flex-wrap:wrap;flex:none}
+.sim-link-alert{padding:4px 9px;border-radius:7px;font-size:11px;line-height:1.4;border:1px solid #3c5963;background:#10252f;color:#dce8e7}
+.sim-link-alert.plague{border-color:#9e62c7;background:#271535;color:#e8c7ff}
+.sim-link-alert.cut{border-color:#c9584a;background:#311618;color:#f7b9b0}
+.sim-link-alert.ruin{border-color:#c98a4a;background:#2e2014;color:#f4d0a4}
+.sim-link-alert.fort{border-color:#4d8c78;background:#102b24;color:#b2ebd8}
 .rci-panel{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px;border-radius:8px;background:#081920;border:1px solid #243e48}
 .rci-col{display:flex;flex-direction:column;align-items:center;gap:4px}
 .rci-track{width:22px;height:66px;background:#0e252e;border:1px solid #233c46;border-radius:5px;position:relative;overflow:hidden}
@@ -1218,6 +1224,7 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
             </div>
             <div class="hint" id="cityCanvasStatus" style="margin:0;font-size:11px">道路需从中央市政厅连通 · 工业远离住宅</div>
           </div>
+          <div class="sim-link-alerts" id="cityLinkAlerts" hidden></div>
           <div class="sim-canvas-wrap">
             <canvas id="cityPlanCanvas"></canvas>
             <div class="sim-drag-pill" id="cityDragPill" hidden></div>
@@ -3078,9 +3085,26 @@ function render(force=false){
   }
   if(STATE)for(const c of Object.values(STATE.countries)){
     for(const city of c.cities||[]){
+      const x=cx(city.center),y=cy(city.center);
+      if(Number(city.plague_days||0)>0){
+        ctx.save();
+        ctx.beginPath();ctx.arc(x,y,.92,0,Math.PI*2);
+        ctx.fillStyle='rgba(162,92,214,.22)';ctx.fill();
+        ctx.setLineDash([.16,.14]);ctx.strokeStyle='#cf8eff';ctx.lineWidth=Math.max(.08,.15/scale);ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle='#f0d6ff';ctx.font=`700 ${Math.max(.46,11/scale)}px system-ui`;
+        ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('疫',x-.68,y-.64);
+        ctx.restore();
+      }
+      if(city.supply_cut&&!city.siege){
+        ctx.save();
+        ctx.fillStyle='#f08070';ctx.font=`700 ${Math.max(.44,10/scale)}px system-ui`;
+        ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('断',x+.68,y-.64);
+        ctx.restore();
+      }
       const ledger=city.siege;
       if(!ledger)continue;
-      const x=cx(city.center),y=cy(city.center),threshold=Number(ledger.threshold)||1;
+      const threshold=Number(ledger.threshold)||1;
       const pct=Math.max(0,Math.min(1,(Number(ledger.progress)||0)/threshold));
       ctx.save();
       ctx.setLineDash([.22,.16]);ctx.beginPath();ctx.arc(x,y,.78,0,Math.PI*2);
@@ -4065,6 +4089,11 @@ function formatEvent(e){
     case 'border_trespass':return[d,`<b>${esc(e.country_id)}</b> 未获准进入 ${esc(e.target)} · 关系 ${e.relation}`,'hazard'];
     case 'city_supply_shortage':return[d,`<b>${esc(e.city_name)}</b> 缺粮 ${fmtNum(e.shortage,2)} · ${esc(e.reason)}`,'hazard'];
     case 'city_supply_restored':return[d,`<b>${esc(e.city_name)}</b> 供应恢复`,'build'];
+    case 'city_supply_interdicted':return[d,`<b>${esc(e.city_name)}</b> 陆路粮道被敌军切断，被迫消耗城内库存`,'war'];
+    case 'city_plague_outbreak':return[d,`<b>${esc(e.city_name)}</b> 城内爆发疫病（风险 ${e.risk} · 预计持续 ${e.days} 天），需扩建医馆与公园`,'hazard'];
+    case 'city_plague_spread':return[d,`疫病沿${e.channel==='trade_route'?'跨国商路':'国内粮道'}从 <b>${esc(e.from_city)}</b> 蔓延至 <b>${esc(e.city_name)}</b>`,'hazard'];
+    case 'city_plague_ended':return[d,`<b>${esc(e.city_name)}</b> 城内疫病已平息`,'build'];
+    case 'city_war_damage':return[d,`<b>${esc(e.city_name)}</b> 遭${e.reason==='conquest'?'城破洗劫':'围城炮火'}波及，城内 ${e.count} 处街区化为战火废墟`,'war'];
     case 'pact_expired':return[d,`协定提案 ${esc(e.proposal_id)} 到期`,'trade'];
     case 'trade_proposed':return[d,`<b>${esc(e.sender)}</b> 向 ${esc(e.target)} 提议贸易`,'trade'];
     case 'trade_accepted':return[d,`<b>${esc(e.sender)} ↔ ${esc(e.target)}</b> 交易完成`,'trade'];
@@ -5996,7 +6025,7 @@ function renderCities(){
   $('citySubtitle').textContent=`${countryMeta(selectedCountry)?.name||selectedCountry} · ${country.cities.length} 座城市 · 全国人口 ${fmtInt(country.population)}`;
   $('cityGrid').innerHTML=country.cities.map(city=>`<div class="city-card">
     <div class="city-head"><div><b>${esc(city.name)}</b><small>${city.tiles} 格城域 · ${esc(BIOME_NAMES[city.dominant_biome]||city.dominant_biome)} · ${city.managed_by==='ai'?'规则AI托管':city.managed_by==='llm'?'LLM托管':'手动治理'}</small></div>
-      <span>${siegeBadge(city)}<span class="pill">${esc(city.focus_label)}</span></span></div>
+      <span>${siegeBadge(city)}${Number(city.plague_days||0)>0?`<span class="pill" style="background:#371b4a;border-color:#a56ad1;color:#ebd0ff">疫病 ${city.plague_days}天</span>`:''}${city.supply_cut?`<span class="pill" style="background:#3a191b;border-color:#cc5c50;color:#f8beb6">粮道被断</span>`:''}${Number(city.war_ruins||0)>0?`<span class="pill" style="background:#382616;border-color:#c98a4a;color:#f4d0a4">战损 ×${city.war_ruins}</span>`:''}<span class="pill">${esc(city.focus_label)}</span></span></div>
     ${city.siege?`<div class="siege-strip">${siegeBar(city.siege)}${siegeArmies(city.siege)}</div>`:''}
     <div class="city-stats">
       <div class="city-stat"><small>人口</small><b>${fmtInt(city.population)}</b></div>
@@ -6262,6 +6291,15 @@ function drawCityPlanCellArt(ctx,kind,terr,x,y,s,lvl,cells,gx,gy,conn){
     ctx.fillStyle='#dbb056';
     ctx.beginPath();ctx.arc(x+s*0.34,y+s*0.54,s*0.18,0,Math.PI*2);ctx.arc(x+s*0.66,y+s*0.54,s*0.18,0,Math.PI*2);ctx.fill();
     ctx.fillStyle='#f3d88e';ctx.fillRect(x+s*0.20,y+s*0.52,s*0.60,s*0.26);
+  }else if(kind==='ruin'){
+    ctx.fillStyle='#2a1d1a';ctx.fillRect(x+2,y+2,s-4,s-4);
+    ctx.fillStyle='#5c4a44';
+    ctx.fillRect(x+s*0.16,y+s*0.56,s*0.28,s*0.24);
+    ctx.fillRect(x+s*0.50,y+s*0.44,s*0.30,s*0.34);
+    ctx.fillStyle='#8c7268';
+    ctx.beginPath();ctx.moveTo(x+s*0.22,y+s*0.56);ctx.lineTo(x+s*0.36,y+s*0.38);ctx.lineTo(x+s*0.48,y+s*0.56);ctx.fill();
+    ctx.fillStyle='rgba(235,112,62,.78)';ctx.beginPath();ctx.arc(x+s*0.38,y+s*0.54,s*0.07,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='rgba(175,168,164,.42)';ctx.beginPath();ctx.arc(x+s*0.56,y+s*0.26,s*0.09,0,Math.PI*2);ctx.arc(x+s*0.66,y+s*0.16,s*0.06,0,Math.PI*2);ctx.fill();
   }
   // Level pips
   if(lvl>=2){
@@ -6269,7 +6307,7 @@ function drawCityPlanCellArt(ctx,kind,terr,x,y,s,lvl,cells,gx,gy,conn){
     for(let i=0;i<lvl;i++)ctx.fillRect(x+4+i*5,y+4,3.5,3.5);
   }
   // Disconnected warning badge
-  if(!conn&&kind!=='empty'&&kind!=='hall'){
+  if(!conn&&kind!=='empty'&&kind!=='hall'&&kind!=='ruin'){
     ctx.fillStyle='#d9483b';ctx.beginPath();ctx.arc(x+s-9,y+9,6,0,Math.PI*2);ctx.fill();
     ctx.fillStyle='#fff';ctx.font='bold 9px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.fillText('!',x+s-9,y+9.5);
@@ -6308,6 +6346,9 @@ function drawCityPlanCanvas(city){
       const terr=plan.terrain[y][x],kind=cells[y][x];
       const lvl=plan.levels?.[y]?.[x]||0,conn=!!plan.connected?.[y]?.[x];
       drawCityPlanCellArt(ctx,kind,terr,px,py,cell,lvl,cells,x,y,conn);
+      if(Number(city.plague_days||0)>0&&(kind==='residential'||kind==='commerce')&&cityPlanOverlay==='visual'){
+        ctx.fillStyle='rgba(170,92,220,.22)';ctx.fillRect(px+2,py+2,cell-4,cell-4);
+      }
 
       // Optional heatmap overlay
       if(cityPlanOverlay!=='visual'&&terr!=='water'){
@@ -6448,13 +6489,24 @@ function renderCityDetail(){
   $('cityDetailTitle').textContent=`${city.name} · 占比 ${(city.population_share*100).toFixed(0)}%`;
   const connPct=Math.round((plan.connectivity_ratio??1)*100);
   const disc=plan.disconnected_count||0;
+  const plagueDays=Number(city.plague_days||0),plagueRisk=Number(city.plague_risk||0);
   $('cityPlanKpis').innerHTML=`
     <span class="city-kpi">人口<b>${fmtInt(city.population)}</b></span>
     <span class="city-kpi">住房<b>${fmtNum(city.housing,1)}k</b></span>
     <span class="city-kpi ${city.livability>=65?'good':(city.livability<45?'warn':'')}">宜居<b>${fmtNum(city.livability,0)}</b></span>
     <span class="city-kpi ${disc>0?'warn':'good'}">路网连通<b>${connPct}%${disc>0?` (${disc}断路)`:''}</b></span>
     <span class="city-kpi ${(plan.avg_pollution||0)>=20?'warn':''}">污染<b>${fmtNum(plan.avg_pollution||0,0)}</b></span>
+    <span class="city-kpi ${plagueDays>0||plagueRisk>=45?'warn':(plagueRisk<15?'good':'')}">疫病风险<b>${plagueDays>0?`爆发(${plagueDays}天)`:`${fmtNum(plagueRisk,0)}%`}</b></span>
   `;
+  const alerts=[];
+  if(plagueDays>0)alerts.push(`<span class="sim-link-alert plague">🟣 <b>城内疫病流行</b>（剩 ${plagueDays} 天）：税收 -20%、卫生 -18，并可能沿粮道与跨国商路传染！建议速建「医馆水井」与「公园」。</span>`);
+  if(city.supply_cut)alerts.push(`<span class="sim-link-alert cut">🔴 <b>大地图粮道被敌军切断</b>：无法从外城调粮，治安 -8，正消耗本地粮库（市集粮栈可增加战备储粮）。</span>`);
+  if(Number(city.war_ruins||0)>0)alerts.push(`<span class="sim-link-alert ruin">🔥 <b>战火废墟 ×${city.war_ruins}</b>：围城或战火毁坏外围街区，拉低卫生与宜居；可用任意画笔直接覆盖重建或铲平。</span>`);
+  const sf=Number(city.siege_interior_factor??1);
+  if(sf<0.99)alerts.push(`<span class="sim-link-alert fort">🛡️ <b>城内哨所抗围城</b>：治安哨所使敌军围城推进速度降至 ${Math.round(sf*100)}%。</span>`);
+  else if(sf>1.01&&city.siege)alerts.push(`<span class="sim-link-alert cut">⚠️ <b>城内危机加速失守</b>：缺粮/疫病/低治安使围城推进加速至 ${Math.round(sf*100)}%！</span>`);
+  $('cityLinkAlerts').hidden=!alerts.length;
+  $('cityLinkAlerts').innerHTML=alerts.join('');
   $('cityQuickManualBtn').hidden=!(isPlayer&&city.managed_by!=='manual');
   $('citySimView').hidden=cityDetailMode!=='plan';
   $('cityRegionView').hidden=cityDetailMode!=='region';

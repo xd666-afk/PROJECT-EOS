@@ -184,6 +184,8 @@ class CityState:
     health: float = 55.0
     siege: dict[str, Any] | None = None
     unrest: float = 0.0
+    plague_days: int = 0
+    supply_cut: bool = False
     plan: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -217,6 +219,8 @@ class CityState:
             "health": self.health,
             "siege": dict(self.siege) if self.siege else None,
             **({"unrest": round(float(self.unrest), 4)} if float(self.unrest) > 0.0 else {}),
+            **({"plague_days": int(self.plague_days)} if int(self.plague_days) > 0 else {}),
+            **({"supply_cut": True} if bool(self.supply_cut) else {}),
             **({"plan": deepcopy(self.plan)} if self.plan is not None else {}),
         }
 
@@ -252,6 +256,8 @@ class CityState:
             health=float(data.get("health", 55.0)),
             siege=data.get("siege"),
             unrest=float(data.get("unrest", 0.0)),
+            plague_days=int(data.get("plague_days", 0)),
+            supply_cut=bool(data.get("supply_cut", False)),
             plan=deepcopy(data["plan"]) if isinstance(data.get("plan"), dict) else None,
         )
 
@@ -711,7 +717,9 @@ def siege_ledger(countries: dict[str, "CountryState"], defender: "CountryState",
     share = 0.0 if total <= 0.0 else attack_value / total
     progress = float(siege["progress"])
     threshold = float(table["fall_threshold"])
-    daily = float(table["daily_progress"]) * share
+    from core.urban_links import city_siege_interior_factor
+    interior_factor = city_siege_interior_factor(city)
+    daily = float(table["daily_progress"]) * share * interior_factor
     remaining = threshold - progress
     return {
         "city_id": city.city_id,
@@ -726,6 +734,7 @@ def siege_ledger(countries: dict[str, "CountryState"], defender: "CountryState",
         "attack_power": round(attack_value, 3),
         "defense_power": round(defense_value, 3),
         "share": round(share, 4),
+        "interior_factor": interior_factor,
         "progress": round(progress, 4),
         "threshold": round(threshold, 4),
         "daily": round(daily, 5),
