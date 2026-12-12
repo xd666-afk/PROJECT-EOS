@@ -25,6 +25,22 @@ def check(page, url):
     page.keyboard.press("Escape")
     page.click("#continueBtn")
     page.wait_for_function("gameLoaded && STATE?.paused && realmLabels.length")
+    # A satellite repaint must preserve tile picking and the data layers.
+    assert page.evaluate("""() => {
+        const rect=canvas.getBoundingClientRect(), original=mapMode;
+        const base=atlas.base, tiles=JSON.stringify(WORLD.tiles);
+        for(const mode of ['political','rain','terrain','resources','routes','logistics',original]){
+            mapMode=mode;
+            render(true);
+        }
+        const hit=WORLD.tiles.every(t=>{
+            const p=nearestTile(rect.left+baseOffX+panX+cx(t)*zoom*fitScale,
+                                rect.top+baseOffY+panY+cy(t)*zoom*fitScale);
+            return p && p[0]===t[0] && p[1]===t[1];
+        });
+        return hit && base===atlas.base && atlas.grid.length===WORLD.metadata.grid_height &&
+               JSON.stringify(WORLD.tiles)===tiles;
+    }""")
     assert page.locator("#primaryRail button:visible").count() == 6
     page.click("[data-index=options]")
     page.select_option("#stageScale", "115")

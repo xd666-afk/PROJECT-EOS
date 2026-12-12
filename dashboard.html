@@ -2433,46 +2433,43 @@ function oceanBathymetry(world){
   }
   return depths;
 }
-const ATLAS_RESOLUTION=14;
-const DETAIL_RESOLUTION=48;
 function prepareAtlas(world){
+  const grid=[];
   const depths=oceanBathymetry(world),colors=new Map(),shore=new Path2D(),details=new Map(),rows=[];
   const width=Math.sqrt(3)*(world.metadata.grid_width+.5)+2;
   const height=1.5*(world.metadata.grid_height-1)+2;
   const base=document.createElement('canvas');
-  base.width=Math.ceil(width*ATLAS_RESOLUTION);base.height=Math.ceil(height*ATLAS_RESOLUTION);
+  // Reserve more detail for close views on smaller worlds, cap texture memory on large ones.
+  const resolution=Math.min(22,Math.floor(Math.sqrt(8300000/(width*height))));
+  base.width=Math.ceil(width*resolution);base.height=Math.ceil(height*resolution);
   const painter=base.getContext('2d');
-  painter.setTransform(ATLAS_RESOLUTION,0,0,ATLAS_RESOLUTION,ATLAS_RESOLUTION,ATLAS_RESOLUTION);
+  painter.setTransform(resolution,0,0,resolution,resolution,resolution);
   const lakes=new Set((world.lake_cells||[]).map(cell=>tileKey(cell.tile.col,cell.tile.row)));
   const riverTileSet=new Set((world.river_cells||[]).map(cell=>tileKey(cell.tile.col,cell.tile.row)));
   for(const t of world.tiles)if(t[2]&&t[5])riverTileSet.add(tileKey(t[0],t[1]));
   for(const t of world.tiles){
     const [col,row]=t,key=tileKey(col,row),x=cx(t),y=cy(t);
     const isLake=lakes.has(key),isRiver=t[2]&&riverTileSet.has(key)&&!isLake;
-    const color=isLake?'#185365':isRiver?'#2b81a3':(t[2]?satelliteLandColor(t):BATHYMETRY[depths.get(key)]||waterColor());
+    const color=isLake?'#285d72':isRiver?'#2b81a3':(t[2]?cartography.land(t):BATHYMETRY[depths.get(key)]||waterColor());
     colors.set(key,color);
     const cell={tile:t,x,y,sprite:null};
     (rows[row]??=[])[col]=cell;
+    const line=grid[row]??=new Path2D();
+    // Each shared side is drawn exactly once.
+    for(let side=0;side<3;side++)traceHexEdge(line,x,y,side);
     hexPath(x,y,1.01,painter);
     painter.fillStyle=color;painter.fill();
     if(!t[2])continue;
     const dirs=row&1?HEX_DIR_ODD:HEX_DIR_EVEN;
     dirs.forEach(([dx,dy],side)=>{
       const coastal=depths.get(tileKey(col+dx,row+dy))===0;
-      if(coastal)traceHexEdge(shore,x,y,side);
+      if(coastal&&!isRiver&&!isLake)traceHexEdge(shore,x,y,side);
     });
     if(isRiver||isLake)continue;
     const biome=t[3]==='alpine'||t[7]>=2300?'alpine':t[3];
-    const variant=((Math.imul(col,73856093)^Math.imul(row,19349663))>>>0)%4;
+    const variant=((Math.imul(col,73856093)^Math.imul(row,19349663))>>>0)%23;
     const detailKey=biome+':'+variant;
-    if(!details.has(detailKey)){
-      const sprite=document.createElement('canvas');
-      sprite.width=sprite.height=DETAIL_RESOLUTION;
-      const brush=sprite.getContext('2d');
-      brush.setTransform(DETAIL_RESOLUTION,0,0,DETAIL_RESOLUTION,DETAIL_RESOLUTION/2,DETAIL_RESOLUTION/2);
-      drawBiomeDetail(brush,biome,variant);
-      details.set(detailKey,sprite);
-    }
+    if(!details.has(detailKey))details.set(detailKey,cartography.engraving(biome,variant));
     cell.sprite=details.get(detailKey);
   }
   const lakeRim=new Path2D(),lakeBody=new Path2D(),riverBody=new Path2D(),riverRim=new Path2D();
@@ -2481,7 +2478,10 @@ function prepareAtlas(world){
     if(!tile?.[2]||lakes.has(key))continue;
     const x=cx([col,row]),y=cy([col,row]),dirs=row&1?HEX_DIR_ODD:HEX_DIR_EVEN;
     traceAtlasHex(riverBody,x,y,1.0);
-    dirs.forEach(([dx,dy],side)=>{if(!riverTileSet.has(tileKey(col+dx,row+dy)))traceHexEdge(riverRim,x,y,side,.9);});
+    dirs.forEach(([dx,dy],side)=>{
+      const bank=tileKey(col+dx,row+dy);
+      if(world.tileMap[bank]?.[2]&&!riverTileSet.has(bank)&&!lakes.has(bank))traceHexEdge(riverRim,x,y,side,.96);
+    });
   }
   for(const cell of world.lake_cells||[]){
     const {col,row}=cell.tile;if(!getTile(col,row))continue;
@@ -2489,7 +2489,9 @@ function prepareAtlas(world){
     traceAtlasHex(lakeBody,x,y,1.015);
     dirs.forEach(([dx,dy],side)=>{if(!lakes.has(tileKey(col+dx,row+dy)))traceHexEdge(lakeRim,x,y,side,.9);});
   }
-  return {base,depths,colors,shore,rows,lakeBody,lakeRim,riverBody,riverRim,staticOwners:Object.fromEntries(
+  cartography.paint(world,base,resolution,new Set([...lakes,...riverTileSet]));
+  cartography.contours(painter,shore,riverRim,lakeRim,riverBody);
+  return {base,resolution,depths,colors,shore,rows,grid,lakeBody,lakeRim,riverBody,riverRim,staticOwners:Object.fromEntries(
     world.tiles.filter(t=>t[4]).map(t=>[tileKey(t[0],t[1]),t[4]]))};
 }
 function traceAtlasHex(path,x,y,radius){
@@ -2526,46 +2528,6 @@ function satelliteLandColor(t){
   const shade=Math.max(-.2,Math.min(.2,relief));
   const noise=((Math.sin(t[0]*12.9898+t[1]*78.233)*43758.5453)%1)*7;
   return rgb(base.map(v=>Math.max(0,Math.min(255,v*(1+shade)+noise))));
-}
-function drawBiomeDetail(brush,biome,variant){
-  const polygon=(color,...points)=>{
-    brush.beginPath();
-    points.forEach(([x,y],i)=>i?brush.lineTo(x,y):brush.moveTo(x,y));
-    brush.closePath();brush.fillStyle=color;brush.fill();
-  };
-  const curve=(color,width,x,y,controlX,controlY,endX,endY)=>{
-    brush.beginPath();brush.moveTo(x,y);brush.quadraticCurveTo(controlX,controlY,endX,endY);
-    brush.strokeStyle=color;brush.lineWidth=width;brush.lineCap='round';brush.stroke();
-  };
-  brush.translate((variant-1.5)*.045,0);
-  if(biome==='alpine'){
-    polygon('#b0a69bbb',[-.39,.28],[-.06,-.43],[.10,.30]);
-    polygon('#44576edc',[-.06,-.43],[.39,.30],[.10,.30]);
-    polygon('#eaf4f2ee',[-.21,-.10],[-.06,-.43],[.12,-.13],[-.04,-.16],[.01,-.05],[-.09,-.13]);
-  }else if(biome==='forest'||biome==='rainforest'){
-    brush.beginPath();brush.ellipse(0,.23,.34,.1,0,0,Math.PI*2);brush.fillStyle='#0a251f65';brush.fill();
-    for(const [x,y,s] of [[.13,.02,.85],[-.18,.16,.75],[.05,.19,1]]){
-      for(const offset of [0,-.14]){
-        const top=y-.27*s+offset;
-        polygon('#163f31cd',[x,top],[x+.15*s,y+offset],[x-.15*s,y+offset]);
-        polygon(biome==='rainforest'?'#79bd7888':'#91b48782',[x,top],[x,y+offset],[x-.15*s,y+offset]);
-      }
-    }
-  }else if(biome==='desert'){
-    for(const y of [-.14,.08,.25]){
-      curve('#6d472947',.12,-.35,y,.04,y-.32,.36,y-.02);
-      curve('#f7d694ab',.05,-.35,y-.035,.04,y-.35,.36,y-.05);
-    }
-  }else if(biome==='wetland'){
-    curve('#c0ecdf9e',.045,-.36,.25,0,.18,.37,.24);
-    curve('#9cd9d368',.04,-.13,.34,.09,.29,.28,.32);
-    for(const x of [-.23,-.03,.17])curve('#263e32c7',.045,x,.22,x-.02,-.12,x+.07,-.22+Math.abs(x)*.55);
-  }else{
-    for(const [x,y] of [[-.24,.17],[-.04,-.11],[.12,.20]]){
-      curve('#44553b75',.046,x,y,x+.12,y-.14,x+.23,y-.035);
-      curve('#e3d2a069',.029,x,y-.027,x+.12,y-.17,x+.23,y-.062);
-    }
-  }
 }
 function rainColor(t){return rgb(mix([206,190,147],[31,93,127],Math.min(1,t[8]/1500)));}
 function dominantResource(t){
@@ -3040,18 +3002,19 @@ function render(force=false){
       Math.sqrt(3)*(WORLD.metadata.grid_width+1),
       1.5*(WORLD.metadata.grid_height+1));
   }
-  const hexFill=WORLD.metadata?.terrain_mode==='hex_fill';
   const vx0=(-(baseOffX+panX))/scale,vx1=(w-(baseOffX+panX))/scale;
   const vy0=(-(baseOffY+panY))/scale,vy1=(h-(baseOffY+panY))/scale;
   const firstRow=Math.max(0,Math.floor((vy0-1.2)/1.5)),lastRow=Math.min(atlas.rows.length-1,Math.ceil((vy1+1.2)/1.5));
   if(mapMode==='satellite'&&atlas){
     if(!useTerrain){
       ctx.imageSmoothingEnabled=true;
-      ctx.drawImage(atlas.base,-1,-1,atlas.base.width/ATLAS_RESOLUTION,atlas.base.height/ATLAS_RESOLUTION);
-      if(hexFill&&scale>=14){
+      ctx.drawImage(atlas.base,-1,-1,atlas.base.width/atlas.resolution,atlas.base.height/atlas.resolution);
+      if(scale>=8){
+        ctx.globalAlpha=Math.min(.91,(scale-8)/14);
         for(let row=firstRow;row<=lastRow;row++)for(const cell of atlas.rows[row]||[]){
-          if(cell?.sprite&&cell.x>=vx0-1&&cell.x<=vx1+1)ctx.drawImage(cell.sprite,cell.x-.5,cell.y-.5,1,1);
+          if(cell?.sprite&&cell.x>=vx0-1&&cell.x<=vx1+1)ctx.drawImage(cell.sprite,cell.x-1,cell.y-1,2,2);
         }
+        ctx.globalAlpha=1;
       }
     }
     ctx.strokeStyle='rgba(198, 238, 245, 0.28)';ctx.lineWidth=Math.min(.13,1.2/scale);ctx.stroke(atlas.shore);
@@ -3085,11 +3048,14 @@ function render(force=false){
       if(owner){ctx.strokeStyle=countryColor(owner)+'88';ctx.stroke();}
     }
   }
-  drawLakeCells(scale);
-  if(['satellite','political','terrain','routes'].includes(mapMode)){
+  if(mapMode!=='satellite'||useTerrain)drawLakeCells(scale);
+  if(useTerrain||['political','terrain','routes'].includes(mapMode)){
     drawRiverNetwork(scale,mapMode==='routes');
   }
-  if(mapMode==='satellite')drawSatelliteTerritories(scale,owners);
+  if(mapMode==='satellite'){
+    cartography.grid(ctx,atlas,scale,firstRow,lastRow);
+    drawSatelliteTerritories(scale,owners);
+  }
   if(mapMode!=='resources')drawRoadNetwork(scale,mapMode==='routes'||mapMode==='satellite');
   if(mapMode==='routes'||mapMode==='logistics')drawTradeLinks(scale);
   if(mapMode==='logistics')drawLogisticsNetwork(scale);
@@ -3215,7 +3181,7 @@ function updateMapLegend(){
   const water='#3d95b5',lake='#185365',road=roadPaint[0].body;
   const items={
     logistics:[['可运输','#85c9a4'],['运输中断','#e18a7c'],['城市缺粮','#eead63']],
-    satellite:[['森林','#487754'],['草原','#7c9e69'],['干旱','#a49169'],['高山','#b0b4a8'],['海洋',BATHYMETRY[1]],...(hasWater?[['河流 / 湖泊',water]]:[]),...(hasEndorheic?[['内流河 / 内流湖',water]]:[]),['道路',road],...(WORLD?livePolities().map(p=>[p.name+'控制区'+(STATE?' · '+(STATE.countries[p.id]?.tiles?.length||0)+'格':''),p.color]):[])],
+    satellite:[['森林','#446b48'],['草原','#97a460'],['干旱','#d8b171'],['高山','#c6c1af'],['海洋',BATHYMETRY[1]],...(hasWater?[['河流 / 湖泊','#348293']]:[]),...(hasEndorheic?[['内流河 / 内流湖',water]]:[]),['道路',road],...(WORLD?livePolities().map(p=>[p.name+'控制区'+(STATE?' · '+(STATE.countries[p.id]?.tiles?.length||0)+'格':''),p.color]):[])],
     political:WORLD?livePolities().map(p=>[p.name,p.color]):[],
     terrain:[['低地','#b8cda8'],['丘陵','#beb984'],['高地','#997461'],['山脊','#e8e8dc'],['海洋',BATHYMETRY[1]],...(hasLakes?[['湖泊',lake]]:[])],
     rain:[['少雨','#cebe93'],['中等','#6e9e91'],['多雨','#1f5d7f'],...(hasLakes?[['湖泊',lake]]:[])],
@@ -7646,6 +7612,7 @@ async function boot(){
 <script src="/assets/ui/strategy.js"></script>
 <script src="/assets/ui/chronicle.js"></script>
 <script src="/assets/ui/situations.js"></script>
+<script src="/assets/ui/relief.js"></script>
 <script src="/assets/ui/map_motion.js"></script>
 <script src="/assets/ui/stage.js"></script>
 <script>boot();</script>
