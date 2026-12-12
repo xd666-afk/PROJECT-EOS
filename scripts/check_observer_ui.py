@@ -50,10 +50,22 @@ def check(page, url):
         page.locator(selector).first.click()
     page.click("#situationCreateForm button[type=submit]")
     page.wait_for_selector("[data-sit-id]")
+    # A returning walker should not respawn when the monthly snapshot is rebuilt.
+    walker = page.evaluate("""() => {
+        const m = livingMovers.find(m => m.kind === 'civilian');
+        m.t = .92;
+        m.dir = -1;
+        return m.id;
+    }""")
     month = page.evaluate("STATE.day")
     page.click("#stepBtn")
     page.wait_for_function("month => STATE.day > month", arg=month)
     page.wait_for_selector(".responseLine")
+    assert page.evaluate("""id => {
+        render(true);
+        const m = livingMovers.find(m => m.id === id);
+        return m.t === .92 && m.dir === -1;
+    }""", walker)
     page.set_viewport_size({"width": 390, "height": 844})
     page.click("[data-sit-id]")
     page.wait_for_selector(".situation-country-response")
@@ -64,7 +76,46 @@ def check(page, url):
     page.click("[data-deck=world]")
     page.wait_for_function("realmOverview && realmLabels.length === Object.keys(STATE.countries).length")
     assert page.evaluate("STATE.paused && !STATE.player_country")
+    check_motion(page)
     assert not errors, errors
+
+
+def check_motion(page):
+    # Sample closely spaced updates at 60 Hz without touching the live game state.
+    frames = page.evaluate("""async () => {
+        const mapMotion = createMapMotion();
+        const id = 'test';
+        const route = [[1,2], [2,2], [3,2], [4,2]];
+        const sample = () => mapMotion.position('demo', {army_id:id}).x;
+        const update = i => mapMotion.sync({countries:{demo:{armies:[{
+            army_id:id, strength:1, tile:route[i], march:i===3?null:{route}
+        }]}}});
+        update(0);
+        const frames = [sample()];
+        update(2);
+        frames.push(sample());
+        for(let i=0;i<180 && frames.at(-1)!==cx(route[3]);i++){
+            await new Promise(requestAnimationFrame);
+            mapMotion.advance(1/60);
+            frames.push(sample());
+            if(i===3)update(3);
+        }
+        mapMotion.reset();
+        update(0);
+        if(sample() !== cx(route[0]))throw Error("stale position");
+        return frames;
+    }""")
+    assert frames[0] == frames[1]
+    assert abs(frames[-1] - 4 * 3**.5) < 1e-6
+    assert all(0 <= b - a <= .551 for a, b in zip(frames, frames[1:]))
+    assert page.evaluate("""() => {
+        const wagon = {id:'wagon', path:[[1,2],[2,2]], t:.04, dir:-1, speed:.05};
+        const changed = {...wagon, path:[[1,2],[1,3]]};
+        const [m] = mapMotion.reconcile([wagon], [changed]);
+        if(m.path === changed.path || m.t !== .04 || m.dir !== -1)return false;
+        for(let i=0;i<10;i++)mapMotion.advanceAmbient(m, .05 * Math.sqrt(8));
+        return m.path === changed.path && m.dir === 1 && m.t < .05;
+    }""")
 
 
 if __name__ == "__main__":

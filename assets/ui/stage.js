@@ -35,7 +35,7 @@ function stageDeck(name){
   if(index==='civil'||index==='foreign')stageRealm=selectedCountry;
 }
 function stageStart(){
-  livingMoverKey='';
+  livingMovers=[];livingMoverKey='';livingPhase=0;livingLastTs=0;mapMotion.reset();
   closeStageMenu();
   stageRealm=null;
   stageDeck('world');
