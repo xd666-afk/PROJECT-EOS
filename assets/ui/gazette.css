@@ -1,0 +1,201 @@
+/* Eos • engraved atlas. Keep the existing spatial layout and semantic map colors. */
+/* Embedded engravings also work in existing offline clients. */
+:root{
+  --art-damask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='76' height='96' viewBox='0 0 76 96'%3E %3Cdefs%3E %3Cg id='leaf' fill='%23d4bc77'%3E %3Cpath d='M0-30C-12-15 0-18 0-4C0-18 12-15 0-30M1 5Q4-9 16-9Q6-7 9-1Q4-2 1 5M-1 5Q-4-9-16-9Q-6-7-9-1Q-4-2-1 5M0 0L4 9 0 16-4 9Z'/%3E %3Cpath d='M0 25Q7 13 14 10C31 2 21-18 12-12C7-8 15-5 15-9M0 25Q-7 13-14 10C-31 2-21-18-12-12C-7-8-15-5-15-9M0-48C-4-26-36-26-38 0C-36 26-4 26 0 48C4 26 36 26 38 0C36-26 4-26 0-48Z' fill='none' stroke='%23d4bc77' stroke-width='.9'/%3E %3Ccircle cy='32' r='1.8'/%3E %3C/g%3E %3C/defs%3E %3Cg opacity='.085'%3E %3Cuse href='%23leaf' x='38' y='48'/%3E%3Cuse href='%23leaf'/%3E%3Cuse href='%23leaf' x='76'/%3E %3Cuse href='%23leaf' y='96'/%3E%3Cuse href='%23leaf' x='76' y='96'/%3E %3C/g%3E %3C/svg%3E");
+  --art-frame:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E %3Cdefs%3E%3Cg id='corner' fill='none' stroke='%23ba9655' stroke-width='1'%3E %3Cpath d='M0 1H50M1 0V50M50 5H21M5 50V21M4 27Q4 13 14 14Q13 4 27 4'/%3E %3Cpath d='M5 5L13 8 10 10 8 13Z' fill='%23e1c17d'/%3E %3Cpath d='M4 18Q13 6 18 4M10 18Q12 12 18 10' stroke='%23efd08c'/%3E %3Ccircle cx='7' cy='7' r='1' fill='%2352381c'/%3E %3C/g%3E%3C/defs%3E %3Cuse href='%23corner'/%3E%3Cuse href='%23corner' transform='translate(100 0) scale(-1 1)'/%3E %3Cuse href='%23corner' transform='translate(0 100) scale(1 -1)'/%3E%3Cuse href='%23corner' transform='translate(100 100) scale(-1)'/%3E %3C/svg%3E");
+  --art-grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='164' height='164'%3E %3Cfilter id='fiber' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E %3CfeTurbulence type='fractalNoise' baseFrequency='.72 .46' numOctaves='3' stitchTiles='stitch'/%3E %3CfeColorMatrix type='saturate' values='0'/%3E %3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='.24'/%3E%3C/feComponentTransfer%3E %3C/filter%3E %3Crect width='100%25' height='100%25' filter='url(%23fiber)'/%3E %3C/svg%3E");
+  --art-rose:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='440' height='440' viewBox='-220 -220 440 440'%3E %3Cdefs%3E %3Cg id='point'%3E%3Cpath d='M0-186L-25 0H25Z' fill='%23dfc084'/%3E%3Cpath d='M0-186L25 0H0Z' fill='%234b3622'/%3E%3C/g%3E %3Cg id='star'%3E%3Cuse href='%23point'/%3E%3Cuse href='%23point' transform='rotate(90)'/%3E%3Cuse href='%23point' transform='rotate(180)'/%3E%3Cuse href='%23point' transform='rotate(270)'/%3E%3C/g%3E %3C/defs%3E %3Cg fill='none' stroke='%23dcc08b'%3E %3Ccircle r='190'/%3E%3Ccircle r='173'/%3E%3Ccircle r='154' stroke-width='7' stroke-dasharray='1 5.047'/%3E %3Ccircle r='146'/%3E%3Ccircle r='138'/%3E%3Ccircle r='109' stroke-dasharray='8 4'/%3E %3Cpath d='M-190 0H190M0-190V190M-133-133L133 133M133-133L-133 133'/%3E %3Cuse href='%23star' transform='rotate(22.5) scale(.58)'/%3E%3Cuse href='%23star' transform='rotate(67.5) scale(.58)'/%3E %3Cuse href='%23star' transform='rotate(45) scale(.8)'/%3E%3Cuse href='%23star'/%3E %3Ccircle r='28' fill='%23293937'/%3E%3Ccircle r='21' fill='%23a68a53'/%3E %3C/g%3E %3Cg text-anchor='middle' font-size='21' fill='%23f1d59b' font-family='Georgia,serif'%3E %3Ctext y='-196'%3EN%3C/text%3E%3Ctext y='214'%3ES%3C/text%3E%3Ctext x='-205' y='7'%3EW%3C/text%3E%3Ctext x='205' y='7'%3EE%3C/text%3E %3C/g%3E %3C/svg%3E");
+  --art-rule:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='24' viewBox='0 0 360 24'%3E %3Cdefs%3E%3Cg id='scroll' fill='none' stroke='%23bf9857'%3E %3Cpath d='M0 12H143C157 12 147 2 144 8C142 15 164 18 167 10M40 15H127Q137 16 140 13M178 12C150 12 161 2 164 6C166 10 156 9 152 5'/%3E %3Cpath fill='%23dabc7b' d='M175 12Q163 12 159 19Q163 15 170 17ZM131 12l5-2 5 2-5 2Z'/%3E %3C/g%3E%3C/defs%3E %3Cuse href='%23scroll'/%3E%3Cuse href='%23scroll' transform='translate(360 0) scale(-1 1)'/%3E %3Cpath fill='%23ddbd7b' stroke='%239c7135' d='M180 1L183 9 191 12 183 15 180 23 177 15 169 12 177 9Z'/%3E %3Ccircle cx='180' cy='12' r='2.5' fill='%23763731'/%3E %3C/svg%3E");
+}
+html:root,html:root[data-era-theme]{
+  --bg:#151b19;--shell:#1d2321;--panel:#1b302f;--panel-2:#294442;--panel-3:#39534b;
+  --line:#645a42;--line-2:#8c7049;--ink:#f1e8d0;--muted:#bcbba6;--faint:#a4aa99;
+  --parchment:#f1d49a;--bronze:#b29258;--blue:#9bc4c0;--leaf:#162827fa;
+  --good:#9bcea1;--bad:#f29980;--warn:#f0bd76;
+  --serif:Georgia,"Noto Serif SC","Songti SC","SimSun",serif;
+  --grain:var(--art-grain);
+  --silk:var(--art-damask);
+  --rule:var(--art-rule) center / contain no-repeat;
+  --velvet:var(--grain),var(--silk),radial-gradient(ellipse at 48% 0,#304d49,#1d3635 52%,#142524);
+  --leather:var(--grain),linear-gradient(174deg,#344644,#243532 38%,#162523);
+  --wood:var(--grain),repeating-linear-gradient(178deg,#23130d21 1px,transparent 3px 6px),linear-gradient(#503d2c,#30271f 52%,#241c18);
+  --ruby:var(--grain),linear-gradient(#904637,#75332e 47%,#592120);
+  --metal:var(--grain),linear-gradient(#f3dc9c,#d5ae67 50%,#b98841 53%,#cba361);
+  --paper:var(--grain),radial-gradient(ellipse at 52% 37%,#f4e8c8,#e4d0a5 78%,#c7a672);
+  --pressed:inset 0 1px #fff3c044,inset 0 -2px #09080566,0 1px 3px #10090377;
+  --frame:inset 0 0 0 2px #19160e,inset 0 0 0 3px #c9a4659c,inset 0 0 22px #070e0ec9,0 6px 18px #110d0970;
+}
+body,body .load-screen,body .painter{background:var(--velvet)}
+body :is(h1,h2,h3,h4,.realm-home b,.hud-stat strong,.menu-kicker,.date b,.chronicle-record>summary strong,.situation-item b){
+  font-family:var(--serif);letter-spacing:.04em
+}
+body :is(h2,h3,h4,.realm-home b,.date b){color:var(--parchment);text-shadow:0 1px 2px #0a0a07}
+body :is(button,select,input):focus-visible,summary:focus-visible{outline:2px solid #f4ce81;outline-offset:2px}
+body *{scrollbar-color:#977849 #192623}
+body :is(button,select){border-radius:2px}
+body :is(input:not([type=color],[type=range],[type=checkbox]),select,textarea),
+body .ai-fields :is(select,input:not([type=color])){
+  background:#162623;color:var(--ink);border-color:#886e46;box-shadow:inset 0 2px 6px #080f0dcc
+}
+body :is(input[type=range],input[type=checkbox]){accent-color:#caa569}
+
+/* The frontispiece is printed over the active world's map. */
+#menuScreen{background:var(--velvet)}
+#menuScreen #frontAtlas{filter:sepia(.68) saturate(.72) brightness(.88);opacity:.9}
+#menuScreen:after{background:linear-gradient(90deg,#0c1819f7,#142c2bd9 32%,#17242334 70%),radial-gradient(ellipse at center,#60452009 20%,#0f1713aa 98%)}
+#menuScreen:before{z-index:1;opacity:.21;background:var(--art-rose) 55% 40% / min(56vw,80vh) no-repeat;pointer-events:none}
+#menuScreen .menu-inner{padding-left:clamp(12px,2.5vw,46px);border-left:1px solid #c2a16266}
+#menuScreen h1{color:#f6edd3;text-shadow:0 3px 2px #0c100f,0 0 26px #edba701c}
+#menuScreen h1 span{color:#dfb974}
+#menuScreen .menu-lead{color:#f0ddbc;margin-bottom:16px}
+#menuScreen .menu-lead:after,.pause-card h2:after,.chronicle-volume:after{
+  content:"";display:block;width:min(345px,100%);height:22px;margin:12px 0 0;background:var(--rule)
+}
+#menuScreen .menu-actions button,.pause-list button{
+  background:var(--leather);border:1px solid #a68a55;color:#f1e4c7;box-shadow:var(--pressed);padding-inline:19px
+}
+#menuScreen .menu-actions button small,.pause-list button small{color:#cac4a9}
+#menuScreen .menu-actions button.primary,.pause-list button.primary{
+  background:var(--ruby);border-color:#ebcb85;color:#fff2ce;box-shadow:var(--pressed),inset 0 0 0 3px #52291c,inset 0 0 0 4px #c4985e
+}
+#menuScreen .menu-actions button.primary small,.pause-list button.primary small{color:#f0d69f}
+#menuScreen .menu-actions button:hover:not(:disabled),.pause-list button:hover:not(:disabled){filter:brightness(1.22);border-color:#ffdf97}
+#menuScreen .menu-foot{z-index:2;color:#cfbd93}
+#menuScreen #frontStory,#chronicleModal #chronicleRecords{
+  background:var(--paper);color:#41311e;border:1px solid #725433;outline:1px solid #c8a268;
+  box-shadow:inset 0 0 0 4px #e6d3a9,inset 0 0 0 5px #977039,inset 0 0 24px #76461d55,0 10px 32px #09060388
+}
+#frontStory:before{content:"";position:absolute;top:-13px;left:50%;width:40%;height:23px;transform:translateX(-50%);background:var(--rule)}
+#menuScreen #frontStory :is(h2,small,button){color:#71372a;text-shadow:none}
+#menuScreen #frontStory button{font-weight:700}
+#frontStory .vignette,#chronicleRecords .vignette{filter:sepia(.45) saturate(.8);border:3px double #89683f}
+#frontStory p,#chronicleRecords p{font-family:var(--serif);font-weight:500}
+
+/* Wood rail, lit brass fillets and green enamel. */
+#app .topbar{background:var(--grain),var(--silk),linear-gradient(180deg,#304744,#172e2d 55%,#132524);border-bottom:1px solid #bc9758;box-shadow:inset 0 2px #141c15,inset 0 3px #b491515e}
+#app #primaryRail{background:var(--wood);border-color:#c4a166;box-shadow:inset 0 1px #ffe0a03d,inset 0 -2px #120c08,0 2px 9px #0b090659}
+#app #primaryRail button{font-family:var(--serif);color:#eddfc3;text-shadow:0 1px 2px #191106;border-right:1px solid #94724d66;letter-spacing:.08em}
+#app #primaryRail button:is(.on,[aria-expanded=true],:hover){background:var(--ruby);color:#ffe7af;box-shadow:var(--pressed);border-bottom:2px solid #e6bf75}
+#app #powerBar .hud-stat{border-color:#98835475}
+#app #powerBar .hud-stat small,#app #eraLine{color:#d1ccb5}
+#app #powerBar .hud-stat strong{color:#f3da9d;text-shadow:0 1px 2px #0c100d}
+body.overview #realmHome:before{content:"";width:32px;height:32px;background:var(--art-rose) center / contain no-repeat}
+#app #realmHome{background:transparent}
+#app :is(#mapLegend,#timeDock,.command-tray,#dispatch,#situationFocusBar,.notice-bubble,.hover-card,.diary-bubble),
+body :is(.toast,.sim-drag-pill){background:var(--leather);border:1px solid #bb995d;color:#f1e3bf;box-shadow:var(--pressed),0 3px 9px #140c0666}
+#app #dispatch{border-left:4px solid #bb9556;font-family:var(--serif)}
+#app #mapLegend{color:#e2dcc4}
+#app #timeDock{background:var(--wood)}
+#app .mapwrap::after{background:radial-gradient(ellipse at center,transparent 60%,#2419092b);box-shadow:inset 0 0 14px #1415097a;pointer-events:none}
+
+/* Pane frames use nine-slice corners so they stay sharp on small sheets. */
+#app :is(.left,.right,#situationHub,#situationDetail,#stageMenu,#mapLayerMenu .map-tools),
+body :is(.modal,#techModal,#cityModal,#atlasDialog,.pause-card,.end-card,.flag-editor,.painter-col,.save-card){
+  background:var(--velvet);border:1px solid #c8a25e;box-shadow:var(--frame);border-radius:2px
+}
+body :is(.modal,#techModal,#cityModal) .modal-card{background:transparent;border-color:transparent;box-shadow:none}
+#app :is(#situationHub,#situationDetail,.left,.right,#stageMenu),body :is(#atlasDialog,.pause-card,.end-card,.save-card){
+  border-image:var(--art-frame) 32 / 28px stretch
+}
+#app :is(.situation-panel-head,.side-head),body :is(.modal-head,.flag-editor-head,.flag-footer,.painter-head,.city-detail-head,.sim-canvas-bar){
+  background:var(--wood);border-color:#b99254;color:#efd7a1;box-shadow:inset 0 -1px #150f09
+}
+#app :is(.situation-panel-head,.side-head){margin:4px 4px 0;padding-inline:14px}
+body :is(.modal,#techModal,#cityModal) .modal-head{padding:10px 14px;border:1px solid #967644}
+body .modal-head :is(.deck-crumb,p),#app .side-head small{color:#cfc5aa}
+#app :is(.situation-sections,.situation-footer),body .deck-tabs{border-color:#9d814e80}
+#app .situation-item,#app .situation-category,#app .country,
+body :is(.city-card,.diplo-row,.mil-card,.proposal-row,.war-row,.ai-country,.receipt-card,.build-card,.camp-card,.garrison-card,.painter-card,.sim-col,.city-kpi,.labor-box,.research-current,.research-detail-box,.research-jumps,.flag-fields section,.preview-box,.intent-card){
+  background:var(--leather);color:#ede6d2;border-color:#8b754d;border-radius:2px;
+  box-shadow:inset 0 1px #f3dc9e26,0 2px 4px #10130f59
+}
+body :is(#nationalBrief,.situation-effect-preview,.situation-data-fold,.observer-note,.situation-confirm,.ai-simple-note){
+  background:var(--grain),linear-gradient(90deg,#19211fc4,#26332e9c);border-color:#a18450;color:#e3d5b6;border-radius:2px
+}
+#app :is(.situation-item small,.situation-category small,.situation-muted,.situation-evidence,.situation-footer,.situation-panel-head small),
+body :is(.modal .hint,.deck-crumb,.pause-sub,.save-card small,.city-kpi,.research-current small,.research-node small){color:#c1c2ad}
+#app .situation-country-response blockquote{color:#e5dcc3;border-left-color:#be9758;font-family:var(--serif)}
+#app :is(.situation-progress,.bar),body .modal .bar{background:#111e1d;border-top:1px solid #101410;box-shadow:0 1px #99865b66}
+#app .situation-progress i{background:var(--metal)}
+#app .situation-item.selected,#app .country.selected{background:var(--grain),linear-gradient(115deg,#684031,#3a2925);border-color:#e1b96f;box-shadow:inset 3px 0 #edc176,var(--pressed)}
+#app :is(.situation-item,.situation-category,.country):hover{border-color:#dfbe7d;filter:brightness(1.13)}
+#app .situation-detail-body .vignette{border:3px double #c7a367;filter:sepia(.26)}
+#app #situationDetailBody .situation-title-line{color:#e6c48c}
+#app #situationDetailBody h2{color:#f1d8a2}
+#app .situation-milestones span.reached{border-color:#e2bc71;color:#f6d392}
+
+/* Scope patina to controls. Color swatches, flags and map legends keep their data colors. */
+#app :is(#hudUtilities,#timeDock,#stageMenu,#mapLayerMenu,.side-reopen,.command-tray,.situation-panel-head,.situation-sections,.situation-detail-tabs,.situation-detail-actions,.situation-empty,#sheetSizes) button,
+#app :is(#fitRealms,#mapLayerSummary),
+body :is(.deck-tabs,.modal-head,.deck-head-actions,.research-jumps,.sim-overlay-tabs,.chronicle-actions,.chronicle-filters,.save-actions,.painter-head,#atlasDialog,.ai-actions-row,.city-card,.flag-footer) button:not(.primary,.danger){
+  background:var(--leather);border:1px solid #998354;border-radius:2px;color:#eee1bf;box-shadow:var(--pressed)
+}
+#app :is(#timeDock,#stageMenu,#mapLayerMenu,.command-tray,.situation-sections,.situation-detail-tabs) button.on,
+body :is(.deck-tabs,.research-jumps,.sim-overlay-tabs) button.on{
+  background:var(--ruby);border-color:#debb76;box-shadow:var(--pressed),inset 0 -2px #ce9d51;color:#ffe4aa
+}
+#app #timeDock.is-paused #pauseBtn,body :is(.modal,#app,#atlasDialog) button.primary{
+  background:var(--metal);border-color:#f4d69b;color:#281b0b;text-shadow:0 1px #ffefb859;box-shadow:var(--pressed)
+}
+#app :is(#hudUtilities,#timeDock,#stageMenu,.map-toolbar,#situationHub,#situationDetail) button:not(:disabled):hover,
+body :is(.deck-tabs,.chronicle-actions,.modal-head) button:hover{border-color:#fcda96;filter:brightness(1.19)}
+#app :is(.notify-badge,.deck-dot){background:#8b3229;border-color:#e1b975;color:#fff4d4}
+body :is(.research-viewport,.sim-center,.sim-canvas-wrap,.flag-preview){background:var(--grain),radial-gradient(ellipse,#233a34,#11201f);border-color:#998354;border-radius:2px}
+body .research-column-head{background:var(--wood);border-color:#856b44}
+body .research-node{border-radius:3px;box-shadow:var(--pressed)}
+body .research-node.available{background:var(--leather)}
+body .research-node.known{background:var(--grain),linear-gradient(160deg,#365747,#1b3129);border-color:#87ac83}
+body .research-node.researching{background:var(--ruby);outline-color:#e9c376}
+body .research-node.locked{background:var(--grain),linear-gradient(135deg,#2c3330,#1b2524)}
+body .research-node.researching :is(span,small,em,strong){color:#f0dab0}
+#atlasDialog [data-node] rect{fill:#1e3732}
+#atlasDialog [data-node]:hover rect{stroke:#f8d280}
+#atlasDialog::backdrop,.pause-menu{background:#0c100ec9}
+
+/* The chronicle reads as a bound volume with a wide inner margin. */
+#chronicleModal #chronicleRecords{padding:clamp(15px,3vw,38px);margin:14px 0 4px}
+#chronicleRecords .chronicle-volume{color:#673221;text-align:center;text-shadow:none;margin:0 0 14px}
+#chronicleRecords .chronicle-volume:after{margin:6px auto 0}
+#chronicleRecords .chronicle-record{border-color:#ac8854}
+#chronicleRecords .chronicle-record:before{display:none}
+#chronicleRecords .chronicle-record :is(summary,summary strong){color:#402b1d}
+#chronicleRecords .chronicle-record :is(summary small,summary time,.chronicle-epilogue,.chronicle-facts){color:#67442b}
+#chronicleRecords .chronicle-record.landmark summary strong{color:#842b23}
+#chronicleRecords .chronicle-record>summary:hover strong{text-decoration:underline;text-underline-offset:3px}
+#chronicleRecords .chronicle-record>p{color:#35281e}
+#chronicleRecords .chronicle-record .chronicle-epilogue{color:#6e442c}
+@media(max-width:960px){
+  #menuScreen .menu-inner{border:none;padding-left:0}
+  #menuScreen:before{background-position:90% 10%;background-size:60vw}
+  #app .situation-panel-head{margin:2px 2px 0;padding-inline:9px}
+  body :is(.modal,#techModal,#cityModal) .modal-head{padding:7px}
+  #app #realmHome:before{width:23px;height:23px}
+}
+/* Inset wells in the management and planning views. */
+body :is(.stat,.ai-simple,.diary-entry,.personality-pick,.manage,.rci-panel,.sim-eff,.sim-inspect-box,.city-side,.job,.event,.settle-conditions){
+  background:var(--grain),linear-gradient(145deg,#142421,#1c302b);
+  border-color:#756343;border-radius:2px;box-shadow:inset 0 1px 5px #0c1411aa
+}
+body :is(.personality-options button,.sim-tool-btn,.diary-country-btn,.sim-overlay-tabs button){
+  background:var(--leather);border-color:#87714a;box-shadow:var(--pressed)
+}
+body .modal :is(.deck-tabs,.sim-overlay-tabs,.personality-options) button.on,
+body .modal :is(.sim-tool-btn,.diary-country-btn).on,
+body .modal .research-jumps button.on{
+  background:var(--ruby);border-color:#d9b573;color:#ffdf9b;box-shadow:var(--pressed)
+}
+body .modal :is(.sim-tool-btn .meta small,.sim-eff small,.stat small,.ai-fields label){color:#c3c6af}
+body .modal .sim-tool-btn:hover:not(:disabled){background:var(--leather);border-color:var(--parchment);filter:brightness(1.22)}
+body :is(.modal,.flag-editor,.painter-col) :is(select,button:not(.flag-palette button,.research-node,.brush)){
+  border-radius:2px
+}
+#stageMenu #realmChoices button.on{background:var(--ruby)}
+#app #situationHub .situation-item.selected small{color:#e2d2b1}
+#app #situationDetailBody .situation-detail-tabs button:disabled{opacity:.55}
+#chronicleRecords .chronicle-record .chronicle-facts :is(dt,dd,p){color:#50371e}
+#app #situationHub .situation-item:not(.selected) .responseLine{color:#f1d49a}
+/* Keep the atlas controls below open reading and management windows. */
+body:has(.modal:not([hidden])) #app .map-toolbar{visibility:hidden}
+@media(hover:none){
+  #app #primaryRail button:hover:not(.on,[aria-expanded=true]){background:transparent;box-shadow:none;border-bottom-color:transparent}
+}

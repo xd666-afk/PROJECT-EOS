@@ -950,6 +950,7 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
 </style>
 <script src="/assets/ui/monthly.js"></script>
 <link rel="stylesheet" href="/assets/ui/stage.css">
+<link rel="stylesheet" href="/assets/ui/gazette.css">
 </head>
 <body>
 <div class="screen menu" id="menuScreen">
@@ -1828,6 +1829,15 @@ function countryBuildingSummary(cid){
   return [...counts.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
 }
 const realmLabels=[];
+function atlasPlaque(x,y,width,height,px,realm=false){
+  const finish=ctx.createLinearGradient(0,y,0,y+height);
+  finish.addColorStop(0,realm?'#49584b':'#3d4c42');
+  finish.addColorStop(.47,'#213632');
+  finish.addColorStop(1,'#111e1c');
+  ctx.beginPath();ctx.roundRect(x,y,width,height,2*px);
+  ctx.fillStyle=finish;ctx.fill();
+  ctx.strokeStyle=realm?'#dfbd76':'#ad915c';ctx.lineWidth=px;ctx.stroke();
+}
 function drawSatelliteControlLabels(scale,owners,occupied=[]){
   const regions=satelliteTerritories(owners).slice().sort((a,b)=>Number(b.id===selectedCountry)-Number(a.id===selectedCountry)||b.count-a.count);
   const w=mapPanel.clientWidth,h=mapPanel.clientHeight;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
@@ -1862,7 +1872,7 @@ function drawSatelliteControlLabels(scale,owners,occupied=[]){
     }
     const x=(box.left-baseOffX-panX)/scale,y=(box.top-baseOffY-panY)/scale;
     const nameX=(sx-nameW/2-baseOffX-panX)/scale;
-    ctx.fillStyle='rgba(9,24,32,.88)';ctx.fillRect(nameX,y,nameW/scale,22/scale);
+    atlasPlaque(nameX,y,nameW/scale,22/scale,1/scale,true);
     ctx.fillStyle=countryColor(region.id);ctx.fillRect(nameX,y,3/scale,22/scale);
     ctx.font=`600 ${(realmOverview||scale<6?15:12)/scale}px system-ui`;ctx.fillStyle='#f0e8d1';
     const banner=flagCanvas(countryFlag(region.id));
@@ -1870,7 +1880,7 @@ function drawSatelliteControlLabels(scale,owners,occupied=[]){
     ctx.fillText(text,(sx-baseOffX-panX+11)/scale,(box.top+11-baseOffY-panY)/scale);
     if(summary.length){
       const barY=y+24/scale,barX=(sx-rowW/2-baseOffX-panX)/scale;
-      ctx.fillStyle='rgba(8,21,29,.84)';ctx.fillRect(barX,barY,rowW/scale,rowH/scale);
+      atlasPlaque(barX,barY,rowW/scale,rowH/scale,1/scale);
       ctx.fillStyle=countryColor(region.id);ctx.fillRect(barX,barY,2/scale,rowH/scale);
       let cursorPx=sx-rowW/2+6;
       ctx.textAlign='left';ctx.font=`600 ${9.5/scale}px system-ui`;
@@ -2968,8 +2978,7 @@ function drawCityBanner(city,cid,scale,occupied){
     ctx.restore();return;
   }
   occupied.push(box);
-  ctx.beginPath();ctx.roundRect(left,y,width*px,height*px,4*px);
-  ctx.fillStyle='#0a1a23ed';ctx.fill();ctx.strokeStyle='#5b7374b8';ctx.lineWidth=px;ctx.stroke();
+  atlasPlaque(left,y,width*px,height*px,px);
   ctx.fillStyle=countryColor(cid);ctx.fillRect(left+2*px,y+3*px,3*px,13*px);
   if(flag)ctx.drawImage(flag,left+8*px,y+4.5*px,15*px,10*px);
   if(capital){ctx.fillStyle='#f6d281';ctx.fillText('★',left+(8+flagSpace)*px,y+height*px/2);}
@@ -2977,7 +2986,7 @@ function drawCityBanner(city,cid,scale,occupied){
   ctx.fillStyle='#f4efdf';ctx.fillText(name,left+(8+flagSpace+crown)*px,y+height*px/2,nameWidth*px);
   const popX=left+(8+flagSpace+crown+nameWidth+5)*px;
   ctx.beginPath();ctx.roundRect(popX,y+3*px,popWidth*px,13*px,3*px);
-  ctx.fillStyle='#29444d';ctx.fill();
+  ctx.fillStyle='#58462e';ctx.fill();
   ctx.font=`600 ${9*px}px system-ui`;ctx.fillStyle='#d0e4df';
   ctx.fillText(population,popX+4*px,y+height*px/2);
   if(badge){
