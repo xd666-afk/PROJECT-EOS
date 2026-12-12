@@ -45,6 +45,7 @@ function refreshStrategyUI(){
   if(!STATE||!$('commandActions'))return;
   if(typeof refreshSituationChrome==='function')refreshSituationChrome();
   renderStrategyHeader();
+  stageHeader();
   if(activeDeck==='situations'&&typeof renderSituationCommands==='function'){renderSituationCommands();return;}
   if(strategyCommand==='road'&&!roadPlan)strategyCommand='inspect';
   const tile=selectedTileData(),city=strategyCity(tile),army=controlledArmy();
@@ -110,6 +111,7 @@ function selectStrategyTile(coord){
   selectedTile=[...coord];
   const owner=selectedTileData()?.owner;
   if(strategyCommand!=='move'&&!roadPlan){
+    if(STATE.countries[owner])stageRealm=owner;
     selectedCountry=STATE.countries[owner]?owner:governingRealm();
     inspectorMode=controlledArmy()&&controlledArmy().tile?.join(',')===coord.join(',')?'orders':'info';
   }
@@ -261,7 +263,7 @@ canvas.addEventListener('contextmenu',event=>{
 });
 document.addEventListener('keydown',event=>{
   if(!gameLoaded||!STATE||event.repeat)return;
-  if($('flagEditorModal').open)return;
+  if($('flagEditorModal').open||$('atlasDialog').open)return;
   if(event.target.closest('input,select,textarea,summary,[contenteditable=true]'))return;
   if(event.key==='Escape'&&activeDeck==='world'&&(roadPlan||strategyCommand==='move')){
     event.preventDefault();event.stopImmediatePropagation();runStrategyCommand('cancel');return;

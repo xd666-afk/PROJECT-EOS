@@ -949,24 +949,28 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
 }
 </style>
 <script src="/assets/ui/monthly.js"></script>
+<link rel="stylesheet" href="/assets/ui/stage.css">
 </head>
 <body>
 <div class="screen menu" id="menuScreen">
+  <canvas id="frontAtlas" aria-hidden="true"></canvas>
+  <section id="frontStory" hidden></section>
   <div class="menu-inner">
     <div class="brand"><div class="sigil"><span>E</span></div>
-      <div><div class="menu-kicker">A LIVING WORLD · 2000 BCE</div></div></div>
+      <div><div class="menu-kicker">A LIVING WORLD  /  文明的舞台</div></div></div>
     <h1>PROJECT <span>EOS</span></h1>
-    <p class="menu-lead">一个会自己运行、也会等待你介入的文明沙盘。选择存档继续，或生成新的公平世界与多个国家。</p>
+    <p class="menu-lead">文明兴衰，皆成历史。</p>
     <div class="menu-actions">
-      <button class="primary" id="continueBtn">继续游戏 <small id="continueMeta">读取最近存档</small></button>
+      <button class="primary" id="continueBtn">继续观察 <small id="continueMeta">读取最近存档</small></button>
       <button id="loadMenuBtn">载入存档 <small id="saveCount">0 个存档</small></button>
-      <button id="newWorldMenuBtn">新建世界 <small>随机地图与自定义国家</small></button>
+      <button id="newWorldMenuBtn">创造世界 <small>随机地图与自定义国家</small></button>
+      <button id="archiveStart">历史档案 <small>浏览当前世界的史册</small></button>
       <button id="painterMenuBtn">手绘地图 <small>自己画世界，实时算行军</small></button>
       <button id="menuSettingsBtn">系统设置 <small>统一配置 API Key 与模型</small></button>
       <button id="menuAgentsBtn" hidden>AI 席位 <small>逐国选择模型</small></button>
     </div>
   </div>
-  <div class="menu-foot"><span>Project Eos · deterministic simulation</span><span>本地观察台 127.0.0.1</span></div>
+  <div class="menu-foot"><span>PROJECT EOS   /   0.6</span><span>世界观测站</span></div>
 </div>
 <div class="screen load-screen" id="loadScreen" hidden>
   <div class="load-head"><h1>载入存档</h1><button id="loadBackBtn">返回主菜单</button></div>
@@ -993,22 +997,31 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
   <div class="painter-canvas" id="painterCanvasPanel"><canvas id="painterCanvas"></canvas></div>
   <div class="painter-col" id="painterSide"></div>
 </div>
+<dialog id="atlasDialog"><form method="dialog"><button>关闭 ×</button></form><div id="atlasContent"></div></dialog>
 <div class="app" id="app" hidden>
   <nav class="rail" id="primaryRail" aria-label="一级导航">
     <div class="rail-brand"><span>E</span></div>
     <button data-deck="world" class="on" title="世界地图"><b>世</b><span>世界</span></button>
     <button data-deck="situations" title="世界事态与观众干预"><b>事</b><span>事态</span></button>
-    <button data-deck="chronicle" title="世界编年史"><b>史</b><span>编年</span></button>
-    <button data-deck="nation" title="国家治理"><b>国</b><span>国家</span></button>
-    <button data-deck="city" title="城市与规划"><b>城</b><span>城市</span></button>
-    <button data-deck="tech" title="科技树"><b>科</b><span>科技</span></button>
-    <button data-deck="diplo" title="外交"><b>外</b><span>外交</span></button>
-    <button data-deck="military" title="军事"><b>军</b><span>军事</span><i class="deck-dot" id="militaryDot">0</i></button>
-    <button data-deck="ai" title="AI 席位与档案"><b>AI</b><span>AI</span></button>
+    <button data-index="civil">文明 ▾</button>
+    <button data-index="foreign">国际 ▾<i class="deck-dot" id="militaryDot">0</i></button>
+    <button data-deck="chronicle" title="世界编年史">史册</button>
     <div class="rail-gap"></div>
-    <div class="rail-note">PROJECT EOS</div>
-    <button data-deck="system" title="系统与存档"><b>系</b><span>系统</span></button>
+    <button data-index="options">设置 ▾</button>
   </nav>
+  <div id="stageMenu" hidden>
+    <section id="civil" hidden><div id="realmChoices"></div>
+      <button data-deck="nation">国家概况</button><button data-jump="ranking">文明对比</button>
+      <button data-deck="city">城市规划</button><button data-deck="tech">科技树</button>
+      <button data-jump="finance">财政经济</button><button data-jump="diary">统治日记</button>
+    </section>
+    <section id="foreign" hidden><button id="relationsAtlas">国际关系图</button>
+      <button data-deck="diplo">外交与协议</button><button data-deck="military">战争局势</button></section>
+    <section id="options" hidden><button data-deck="system">系统与存档</button><button id="mobileNews">世界动态</button><button data-deck="ai">国家 AI 配置</button>
+      <label>界面大小 <select id="stageScale"><option value="90">紧凑 90%</option><option value="100">标准 100%</option><option value="115">舒适 115%</option></select></label></section>
+  </div>
+  <button id="dispatch" hidden></button>
+
   <header class="topbar">
     <div class="realm-identity"><button type="button" class="realm-emblem" id="realmEmblem" aria-label="自定义旗帜" title="自定义旗帜">E</button><button class="realm-home" id="realmHome" title="打开本国概览与财政"><span><b id="realmName">PROJECT EOS</b><small id="eraLine">实时文明沙盘</small></span></button></div>
     <div class="power" id="powerBar"></div><div id="hudUtilities"></div>
@@ -1033,13 +1046,14 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
     <aside id="situationHub" class="situation-hub" hidden aria-label="二级菜单：世界事态">
       <div class="situation-panel-head"><div><small>世界 / 事态</small><h2>世界事态</h2></div><button data-sit-action="close" aria-label="关闭事态菜单">收起</button></div>
       <nav id="situationSections" class="situation-sections" aria-label="事态二级导航">
-        <button data-sit-section="active" class="on">进行中</button><button data-sit-section="archive">编年</button><button data-sit-section="library">施加事件</button>
+        <button data-sit-section="active" class="on">进行中</button><button data-sit-section="archive">已结束</button><button data-sit-section="library">施加事件</button>
       </nav>
       <div id="situationList" class="situation-list"></div>
       <p class="situation-list-note">多个事态同时演进；单击其中一个设为唯一焦点。</p>
     </aside>
     <aside id="situationDetail" class="situation-detail" hidden aria-label="三级菜单：事态详情">
       <div class="situation-panel-head"><button data-sit-action="back">← 返回列表</button><button data-sit-action="detail-close" aria-label="收起事态详情">收起详情</button></div>
+      <nav id="sheetSizes"><button data-size="peek">收起</button><button data-size="half">半屏</button><button data-size="full">展开</button></nav>
       <div id="situationDetailBody" class="situation-detail-body"></div>
     </aside>
     <aside class="left" id="worldLeft">
@@ -1065,7 +1079,7 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
       <div class="side-reopen left-open" id="leftReopen" hidden><button id="reopenLeft">国家</button></div>
       <div class="side-reopen right-open" id="rightReopen" hidden><button id="reopenRight">详情</button></div>
       <div class="map-toolbar">
-        <details class="map-layer-menu" id="mapLayerMenu"><summary id="mapLayerSummary">图层 · 卫星</summary>
+        <button id="fitRealms">全境总览</button><details class="map-layer-menu" id="mapLayerMenu"><summary id="mapLayerSummary">图层 · 卫星</summary>
         <div class="map-tools">
           <button class="on" data-layer="satellite">卫星</button>
           <button data-layer="logistics">物流</button>
@@ -1283,7 +1297,7 @@ body:has(.modal:not([hidden])) .right{visibility:hidden}
       <div><div class="deck-crumb">指挥台 / 国家</div><h2>国家治理</h2><p id="nationSubtitle">全局资源、政策、城市与排名</p></div>
       <div class="deck-head-actions"><button id="nationCloseBtn">关闭面板 · Esc</button></div>
     </div>
-    <div class="deck-tabs" id="nationTabs">
+    <section id="nationalBrief"></section><div class="deck-tabs" id="nationTabs">
       <button data-nation-tab="overview" class="on">概览与政策</button>
       <button data-nation-tab="finance">财政与劳力</button>
       <button data-nation-tab="cities">城市</button>
@@ -1683,6 +1697,7 @@ function resize(){
   if(!$('painterScreen').hidden){painterFit();renderPainter();return;}
   if(WORLD){
     if(fitScale===1&&zoom===1&&panX===0&&panY===0)fitMap();
+    else if(realmOverview&&STATE){mapBaseMetrics();fitRealms();}
     else{mapBaseMetrics();zoom=Math.max(minMapZoom(),Math.min(8,zoom));constrainMapView();render(true);}
   }else render();
 }
@@ -1715,6 +1730,7 @@ function constrainMapView(left=0,top=0,right=mapPanel.clientWidth,bottom=mapPane
   panY=fit(baseOffY,panY,-1,1.5*(height-1)+1,top,bottom,padY);
 }
 function showWholeMap(){
+  realmOverview=true;
   if(!WORLD)return;
   const w=mapPanel.clientWidth,h=mapPanel.clientHeight,scale=fitScale;
   zoom=Math.min((w-26)/(Math.sqrt(3)*(WORLD.metadata.grid_width+.5)*scale),(h-72)/((1.5*WORLD.metadata.grid_height+1)*scale));
@@ -1811,29 +1827,47 @@ function countryBuildingSummary(cid){
   }
   return [...counts.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
 }
+const realmLabels=[];
 function drawSatelliteControlLabels(scale,owners,occupied=[]){
   const regions=satelliteTerritories(owners).slice().sort((a,b)=>Number(b.id===selectedCountry)-Number(a.id===selectedCountry)||b.count-a.count);
   const w=mapPanel.clientWidth,h=mapPanel.clientHeight;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
   for(const region of regions){
     const name=countryMeta(region.id)?.name||region.id,text=name+' · '+region.count+' 格';
-    const summary=countryBuildingSummary(region.id);
-    ctx.font=`600 ${11/scale}px system-ui`;const nameW=ctx.measureText(text).width*scale+12;
+    const summary=!realmOverview&&scale>=13?countryBuildingSummary(region.id):[];
+    ctx.font=`600 ${(realmOverview||scale<6?15:12)/scale}px system-ui`;const nameW=ctx.measureText(text).width*scale+36;
     const iconPx=13,gapPx=5,itemWidths=summary.map(([,cnt])=>{
       ctx.font=`600 ${9.5/scale}px system-ui`;
       return iconPx+2+ctx.measureText(String(cnt)).width*scale;
     });
     const rowW=summary.length?10+itemWidths.reduce((s,v)=>s+v,0)+gapPx*(summary.length-1):0;
     const width=Math.max(nameW,rowW),rowH=summary.length?19:0,totalH=22+(summary.length?rowH+2:0);
-    const sx=baseOffX+panX+cx(region.anchor)*scale,sy=baseOffY+panY+cy(region.anchor)*scale;
-    const box={left:sx-width/2,right:sx+width/2,top:sy-35-scale,bottom:sy-35-scale+totalH};
-    if(box.right<0||box.left>w||box.bottom<0||box.top>h||occupied.some(b=>box.left<b.right+5&&box.right>b.left-5&&box.top<b.bottom+4&&box.bottom>b.top-4))continue;
+    const ax=baseOffX+panX+cx(region.anchor)*scale,sy=baseOffY+panY+cy(region.anchor)*scale;
+    if(ax<0||ax>w||sy<0||sy>h)continue;
+    const sx=Math.min(w-width/2-4,Math.max(width/2+4,ax));
+    const offsets=realmOverview||scale<6?[-35,-64,18,47,-93,76]:[-35];
+    let box;
+    for(const offset of offsets){
+      const top=sy+offset-scale;
+      const candidate={left:sx-width/2,right:sx+width/2,top,bottom:top+totalH};
+      if(top<0||candidate.bottom>h||occupied.some(b=>candidate.left<b.right+4&&candidate.right>b.left-4&&top<b.bottom+3&&candidate.bottom>b.top-3))continue;
+      box=candidate;break;
+    }
+    if(!box)continue;
     occupied.push(box);
+    realmLabels.push({...box,id:region.id});
+    if(realmOverview||scale<6){
+      ctx.beginPath();ctx.moveTo(cx(region.anchor),cy(region.anchor));
+      ctx.lineTo((sx-baseOffX-panX)/scale,(box.top+11-baseOffY-panY)/scale);
+      ctx.lineWidth=1.3/scale;ctx.strokeStyle=countryColor(region.id);ctx.stroke();
+    }
     const x=(box.left-baseOffX-panX)/scale,y=(box.top-baseOffY-panY)/scale;
     const nameX=(sx-nameW/2-baseOffX-panX)/scale;
     ctx.fillStyle='rgba(9,24,32,.88)';ctx.fillRect(nameX,y,nameW/scale,22/scale);
     ctx.fillStyle=countryColor(region.id);ctx.fillRect(nameX,y,3/scale,22/scale);
-    ctx.font=`600 ${11/scale}px system-ui`;ctx.fillStyle='#f0e8d1';
-    ctx.fillText(text,cx(region.anchor),(box.top+11-baseOffY-panY)/scale);
+    ctx.font=`600 ${(realmOverview||scale<6?15:12)/scale}px system-ui`;ctx.fillStyle='#f0e8d1';
+    const banner=flagCanvas(countryFlag(region.id));
+    if(banner)ctx.drawImage(banner,nameX+7/scale,y+5/scale,18/scale,12/scale);
+    ctx.fillText(text,(sx-baseOffX-panX+11)/scale,(box.top+11-baseOffY-panY)/scale);
     if(summary.length){
       const barY=y+24/scale,barX=(sx-rowW/2-baseOffX-panX)/scale;
       ctx.fillStyle='rgba(8,21,29,.84)';ctx.fillRect(barX,barY,rowW/scale,rowH/scale);
@@ -3141,10 +3175,13 @@ function render(force=false){
   drawStockWarnings(scale);
   for(const {army,cid} of armyTokens)drawArmyToken(army,cid,scale);
   const occupied=[];
+  realmLabels.length=0;
   cityBanners.sort((a,b)=>Number(!!b.city.siege)-Number(!!a.city.siege)||
     Number(b.city.city_id===b.cid+'-C1')-Number(a.city.city_id===a.cid+'-C1'));
-  for(const {city,cid} of cityBanners)drawCityBanner(city,cid,scale,occupied);
-  if(mapMode==='satellite')drawSatelliteControlLabels(scale,owners,occupied);
+  for(const {city,cid} of cityBanners){
+    if((!realmOverview&&scale>=6)||city.siege||mapMode==='logistics')drawCityBanner(city,cid,scale,occupied);
+  }
+  if(mapMode==='satellite'||(mapMode==='political'&&(realmOverview||scale<6)))drawSatelliteControlLabels(scale,owners,occupied);
   if(selectedTile){
     const x=cx(selectedTile),y=cy(selectedTile);hexPath(x,y,1.02);
     ctx.strokeStyle='#fff2bc';ctx.lineWidth=Math.max(.11,.28/scale);ctx.stroke();
@@ -3216,7 +3253,7 @@ function renderTop(){
     <div class="res"><small>人口 / 住房</small><b>${fmtInt(country.population)} / ${fmtNum(country.housing,0)}k</b></div>
     <div class="res"><small>稳定度</small><b style="color:${country.stability<35?'var(--bad)':country.stability>65?'var(--good)':'var(--ink)'}">${fmtNum(country.stability,0)}</b></div>
     <div class="res"><small>${esc(country.city_tier||'聚落')} · 世界第 ${rank+1}</small><b>${fmtNum(country.total,0)} 分</b></div>`;
-  renderStrategyHeader();
+  renderStrategyHeader();stageHeader();
   const banner=$('playerBanner');
   if(STATE.player_country){
     banner.hidden=false;banner.innerHTML=`<b>治理权 · ${esc(STATE.player_country)}</b>你正在接管该国。AI 决策已暂停，点击己方地块即可建造。`;
@@ -4051,7 +4088,7 @@ function renderRight(){
         const bNorm=$('settleBtn');
         if(bNorm)bNorm.onclick=()=>submitPlayerAction({type:'SETTLE',tile:{col:tile.col,row:tile.row}},'新城已建立，城域已划入国界');
         const bForce=$('settleForceBtn');
-        if(bForce)bForce.onclick=()=>submitPlayerAction({type:'SETTLE',tile:{col:tile.col,row:tile.row},force:true},'已硬吃惩罚强建新城！注意稳住国内秩序');
+        if(bForce)bForce.onclick=()=>submitPlayerAction({type:'SETTLE',tile:{col:tile.col,row:tile.row},force:true},'已在不利地形建立新城！注意稳住国内秩序');
       }).catch(()=>{});
     }
     for(const btn of document.querySelectorAll('[data-strike]')){
@@ -4115,16 +4152,16 @@ function fmtAction(a){
 function formatEvent(e){
   if(!e)return null;const d=e.day;
   switch(e.type){
-    case 'outpost_founded':return[d,`<b>${esc(countryMeta(e.country_id)?.name||e.country_id)}</b> 在 (${e.tile.col},${e.tile.row}) ${e.forced?'硬吃惩罚强建新城':'建立新城'}（花费 ${fmtNum(e.cost,1)} 财政）`,e.forced?'war':'build'];
+    case 'outpost_founded':return[d,`<b>${esc(countryMeta(e.country_id)?.name||e.country_id)}</b> 在 (${e.tile.col},${e.tile.row}) ${e.forced?'在不利地形建立新城':'建立新城'}（花费 ${fmtNum(e.cost,1)} 财政）`,e.forced?'war':'build'];
     case 'provincial_unrest_warning':return[d,`<b>${esc(countryMeta(e.country_id)?.name||e.country_id)}</b> 行省动荡：${esc(e.city_name||e.city_id)} 不满度 ${e.unrest}%`,'war'];
     case 'country_seceded':return[d,`<b>${esc(e.parent_name||e.parent_id)}</b> 分裂！<b>${esc(e.rebel_name||e.rebel_id)}</b> 独立建国并爆发独立战争`,'war'];
     case 'construction_started':return[d,`<b>${esc(e.country_id)}</b> 开始建设 ${esc(BUILD_NAMES[e.building]||e.building)} · (${e.tile.col},${e.tile.row})`,'build'];
     case 'construction_completed':return[d,`<b>${esc(e.country_id)}</b> 完成 ${esc(BUILD_NAMES[e.building]||e.building)} · 地图设施点已出现`,'build'];
-    case 'agent_decision':return[d,`<b>${esc(e.country_id)}</b> AI 决议：${esc((e.reason||'').slice(0,100))}`,'action'];
+    case 'agent_decision':return[d,`<b>${esc(e.country_id)}</b> AI 决议：${esc(stageText(e.reason).slice(0,100))}`,'action'];
     case 'action_result':
-      if(e.action_type==='BUILD'||e.action_type==='TRADE')return[d,`<b>${esc(e.actor)}</b> ${esc(e.action_type)} · ${e.accepted?'通过':'拒绝'}${e.accepted?'':` · ${esc(e.reason_code)}`}`,'action'];
+      if(e.action_type==='BUILD'||e.action_type==='TRADE')return[d,`<b>${esc(e.actor)}</b> ${esc(stageText(e.action_type))} · ${e.accepted?'通过':'拒绝'}${e.accepted?'':` · ${esc(e.reason_code)}`}`,'action'];
       return null;
-    case 'llm_decision':return[d,`<b>${esc(e.country_id)} · 模型决议</b> ${esc((e.decision?.reason||'').slice(0,100))}`,'action'];
+    case 'llm_decision':return[d,`<b>${esc(e.country_id)} · 模型决议</b> ${esc(stageText(e.decision?.reason).slice(0,100))}`,'action'];
     case 'llm_diary':return[d,`<b>${esc(e.country_id)}</b> 写下统治日记《${esc(e.title||'决策记录')}》`,'meta'];
     case 'llm_call':return e.status==='success'?[d,`<b>DeepSeek</b> 调用完成 · ${e.usage?.total_tokens||'?'} Token`,'meta']:[d,`<b>DeepSeek</b> 调用失败，规则回退`,'hazard'];
     case 'agent_test':return[d,`<b>${esc(e.country_id)}</b> 模型连接测试${e.ok?'成功':'失败'}${e.latency_ms?` · ${e.latency_ms}ms`:''}`,'meta'];
@@ -4195,7 +4232,7 @@ function selectTab(name){
 }
 function showDetailTab(){setSidePanel('right',true);selectTab('tile');refreshStrategyUI();}
 function selectCountry(cid){
-  selectedCountry=cid;selectedTile=null;selectedArmy=null;strategyCommand='inspect';setSidePanel('right',false);
+  stageRealm=cid;selectedCountry=cid;selectedTile=null;selectedArmy=null;strategyCommand='inspect';setSidePanel('right',false);
   if(STATE?.mode==='player'&&STATE.player_country!==cid)showToast(`当前治理 ${STATE.player_country}；切换到 ${cid} 需要重新介入。`);
   renderTop();renderCountries();renderRight();render(true);
 }
@@ -4240,13 +4277,13 @@ async function poll(force=false){
     if(typeof refreshSituations==='function')refreshSituations();
     syncDiaryBubbles();syncNoticeBubbles();
     if(!$('notifyModal').hidden)renderNotifyProjects();
-    if(!$('nationModal').hidden){renderNationCities();renderNationRanking();}
+    if(!$('nationModal').hidden){nationalBrief();renderNationCities();renderNationRanking();}
     if(force===true){
       lastStateKey='';renderTop();renderCountries();renderRight();render(true);
       if(!$('techModal').hidden)renderTechTree();
     }else renderIfChanged();
     return STATE;
-  }catch(e){setOffline(true);}
+  }catch(e){console.error(e.stack);setOffline(true);}
 }
 let lastStateKey='';
 function renderIfChanged(){
@@ -4341,13 +4378,18 @@ canvas.addEventListener('pointermove',e=>{
 canvas.addEventListener('pointerup',e=>{
   if(!drag)return;const wasMoved=moved;
   drag=null;canvas.classList.remove('drag');
-  if(!wasMoved){const near=nearestTile(e.clientX,e.clientY);if(near){
+  if(!wasMoved){
+    const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
+    const hit=realmLabels.find(b=>x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom);
+    if(hit&&activeDeck==='world'&&!STATE.player_country){watchRealm(hit.id);return;}
+    const near=nearestTile(e.clientX,e.clientY);if(near){
     selectStrategyTile(near);
   }}
   try{canvas.releasePointerCapture(e.pointerId);}catch(_){}
 });
 canvas.addEventListener('pointerleave',()=>{if(!drag)$('hoverCard').style.display='none';});
 canvas.addEventListener('wheel',e=>{
+  realmOverview=false;
   e.preventDefault();const rect=canvas.getBoundingClientRect(),mx=e.clientX-rect.left,my=e.clientY-rect.top,old=zoom;
   zoom=Math.max(minMapZoom(),Math.min(8,zoom*Math.exp(-e.deltaY*.0013)));const k=zoom/old;
   panX=mx-(mx-(baseOffX+panX))*k-baseOffX;panY=my-(my-(baseOffY+panY))*k-baseOffY;constrainMapView();scheduleMapCameraRender();
@@ -4589,6 +4631,7 @@ function alignDrawerMap(){
 function setRail(name){
   if(name==='world'&&drawerMapShift){panX-=drawerMapShift;drawerMapShift=0;render(true);}
   activeDeck=name;
+  stageDeck(name);
   refreshStrategyUI();
   for(const b of document.querySelectorAll('#primaryRail [data-deck]'))b.classList.toggle('on',b.dataset.deck===name);
 }
@@ -4639,7 +4682,7 @@ function openNationDeck(){
   if(panel.parentElement!==host)host.appendChild(panel);
   panel.classList.add('on');
   $('nationSubtitle').textContent=`${countryMeta(selectedCountry)?.name||selectedCountry} · ${STATE.countries[selectedCountry].era?.name||''} · 全局治理`;
-  renderNationCities();renderNationRanking();setNationTab(nationTab);
+  nationalBrief();renderNationCities();renderNationRanking();setNationTab(nationTab);
   setRail('nation');$('nationModal').hidden=false;
 }
 function closeNationDeck(){
@@ -4732,6 +4775,7 @@ function showNoticeBubble(event){
 }
 function syncNoticeBubbles(){
   if(!STATE)return;
+  refreshDispatch();
   const events=(STATE.recent_events||[]).filter(e=>!['economy_daily','action_result','llm_call','agent_test','ruler_message','barracks_stalled'].includes(e.type));
   const seq=events.reduce((m,e)=>Math.max(m,e.sequence||0),0);
   if(lastNoticeSeq===null){lastNoticeSeq=seq;return;}
@@ -5859,6 +5903,7 @@ function nextFrame(){
 function showOnlyScreen(name){
   if(name!=='game'&&typeof closeSituationHub==='function')closeSituationHub();
   $('menuScreen').hidden=name!=='menu';
+  if(name==='menu')frontPage();
   $('loadScreen').hidden=name!=='load';
   $('painterScreen').hidden=name!=='painter';
   $('app').hidden=name!=='game';
@@ -5908,6 +5953,7 @@ async function startSession(){
   renderTop();renderCountries();renderRight();updateMapLegend();render();selectTab('tile');
   setSidePanel('right',false);
   setSidePanel('left',false);
+  stageStart();
   if(!pollTimer)pollTimer=setInterval(()=>{if(gameLoaded)poll(false);},500);
   await refreshSaves();
   if(bootParams.get('tech')==='1')await openTechTree();
@@ -5929,7 +5975,7 @@ async function loadSave(id){
   pauseOpen=false;$('pauseMenu').hidden=true;
   await startSession();showOnlyScreen('game');
   selectedCountry=STATE.player_country||selectedCountry;
-  fitMap();
+  if(STATE.player_country){realmOverview=false;fitMap();}else fitRealms();
   renderTop();renderCountries();renderRight();
   showToast(`已载入 ${data.save.name}${STATE.mode==='player'?` · 继续治理 ${STATE.player_country}`:''}`);
 }
@@ -7380,7 +7426,9 @@ function syncLivingMovers(){
       const popFactor=city.siege?1:(Number(city.population||0)>=15000?2:1);
       const targets=ownBuilt.filter(p=>hexDistance(p,city.center)<=6);
       if(!targets.length){
-        for(const t of city.tiles||[]){
+        for(const tile of city.tiles_detail||[]){
+          const t=tile.coord;
+          if(tile.water||!Array.isArray(t))continue;
           if(t[0]!==city.center[0]||t[1]!==city.center[1])targets.push(t);
         }
       }
@@ -7545,7 +7593,8 @@ function renderTechTree(){
   };
 }
 document.addEventListener('keydown',async e=>{
-  if(e.key!=='Escape')return;
+  if(e.key!=='Escape'||$('atlasDialog').open)return;
+  if(!$('stageMenu').hidden){closeStageMenu();return;}
   if($('mapLayerMenu').open){$('mapLayerMenu').open=false;return;}
   if(typeof handleSituationEscape==='function'&&handleSituationEscape())return;
   if(!$('chronicleModal').hidden){await openDeck('world');return;}
@@ -7577,6 +7626,7 @@ async function boot(){
 <script src="/assets/ui/strategy.js"></script>
 <script src="/assets/ui/chronicle.js"></script>
 <script src="/assets/ui/situations.js"></script>
+<script src="/assets/ui/stage.js"></script>
 <script>boot();</script>
 </body>
 </html>

@@ -23,11 +23,7 @@ function refreshSituationChrome(){
 }
 function renderSituationCommands(){
   const item=focusedSituation();
-  if(!STATE.player_country){
-    renderRealmFlag(selectedCountry);$('realmName').textContent='世界观战';$('eraLine').textContent='上帝视角 · 互动编年';
-    $('realmHome').title='世界事态与观战视角';
-    $('powerBar').innerHTML=`<div class="hud-stat" data-sit-metric="active"><small>正在演进的事态</small><strong>${situationItems().filter(s=>s.status==='active').length}</strong></div><div class="hud-stat" data-sit-metric="ended"><small>已留下的编年</small><strong>${situationItems().filter(s=>s.status==='ended').length}</strong></div><div class="hud-stat" data-sit-metric="population"><small>世界人口</small><strong>${fmtInt(Object.values(STATE.countries).reduce((sum,c)=>sum+c.population,0))}</strong></div><div class="hud-stat" data-sit-metric="realms"><small>存续国家</small><strong>${Object.keys(STATE.countries).length}</strong></div>`;
-  }
+  stageHeader();
   $('selectionSummary').innerHTML=`<span class="eyebrow">${item?'唯一焦点':'上帝视角'}</span><b>${item?esc(item.name):'世界自主演进'}</b><p>${item?esc(item.country_name)+' · '+esc(item.stage):'选择事态，追踪国家如何回应'}</p>`;
   $('commandHint').textContent='查看与切换焦点不改变时间；所有事态持续独立演进';
   $('commandActions').innerHTML=item?`<button data-sit-action="command-locate"><b>定位焦点</b><small>${esc(item.country_name)}</small></button><button data-sit-action="command-history"><b>发展记录</b><small>行动与公开表态</small></button>${item.status==='active'?'<button data-sit-action="command-adjust"><b>调整事态</b><small>强度、时间与结束</small></button>':'<button data-sit-action="command-overview"><b>查看编年</b><small>回看这段历史</small></button>'}`:'<button data-sit-section="library"><b>施加事件</b><small>从六类预设中选择</small></button><span class="situation-command-empty">从二级列表单击事态后，相关操作会出现在这里。</span>';
@@ -51,6 +47,7 @@ function hideSituationDetail(){
   situationUI.preset=null;situationUI.ending=false;refreshSituationChrome();
 }
 function showSituationDetail(){
+  $('situationDetail').dataset.size=situationUI.preset?'full':'half';
   $('situationDetail').hidden=false;document.body.classList.add('situation-detail-open');refreshSituationChrome();
 }
 function handleSituationEscape(){
@@ -72,7 +69,7 @@ function renderSituationList(){
     return;
   }
   const ended=ui.section==='archive',items=situationItems().filter(item=>(item.status==='ended')===ended);
-  host.innerHTML=`<h3>${ended?'已结束的事态':`正在演进 · ${items.length} / ${ui.limit}`}</h3>`+(items.map(item=>`<button class="situation-item ${item.id===ui.focus?'selected':''}" data-sit-id="${item.id}" aria-pressed="${item.id===ui.focus}"><span><b>${esc(item.name)}</b><em>${item.id===ui.focus?'当前焦点':item.stage}</em></span><small>${esc(item.country_name)}${item.partner_id?' ↔ '+esc(situationName(item.partner_id)):''}<br>第 ${item.start_day} 月起 · ${ended?`第 ${item.ended_day} 月结束`:`剩余 ${item.remaining_days} 月`}</small><div class="situation-progress"><i style="width:${Math.round(item.progress*100)}%"></i></div></button>`).join('')||`<div class="situation-empty">${ended?'结束后的事态会在这里留下编年。':'世界照常演进。施加一个预设事件，观察各国怎样回应。'}${!ended?'<button data-sit-section="library">选择预设事件 →</button>':''}</div>`);
+  host.innerHTML=`<h3>${ended?'已结束的事态':`正在演进 · ${items.length} / ${ui.limit}`}</h3>`+(items.map(item=>`<button class="situation-item ${item.id===ui.focus?'selected':''}" data-sit-id="${item.id}" aria-pressed="${item.id===ui.focus}"><span><b>${esc(item.name)}</b><em>${item.id===ui.focus?'当前焦点':item.stage}</em></span><small>${esc(item.country_name)}${item.partner_id?' ↔ '+esc(situationName(item.partner_id)):''}<br>第 ${item.start_day} 月起 · ${ended?`第 ${item.ended_day} 月结束`:`剩余 ${item.remaining_days} 月`}</small>${situationUpdate(item)}<div class="situation-progress"><i style="width:${Math.round(item.progress*100)}%"></i></div></button>`).join('')||`<div class="situation-empty">${ended?'结束后的事态会在这里留下编年。':'世界照常演进。施加一个预设事件，观察各国怎样回应。'}${!ended?'<button data-sit-section="library">选择预设事件 →</button>':''}</div>`);
 }
 function selectSituation(id){
   if(!situationItems().some(item=>item.id===id))return;
@@ -98,7 +95,7 @@ async function loadSituationDetail(force=false){
   }catch(error){showToast(error.message,true);}finally{situationUI.loading=false;}
 }
 function situationProgress(item){
-  return `<div class="situation-progress"><i style="width:${Math.round(item.progress*100)}%"></i></div><p class="situation-muted">第 ${item.start_day} 月开始 · ${item.status==='active'?`已持续 ${item.elapsed} 月，剩余 ${item.remaining_days} 月`:`第 ${item.ended_day} 月结束 · ${esc(item.end_reason)}`}<br>此条表示持续时间，不预判各国行动和结局。</p><div class="situation-milestones">${[['intervention','施加'],['action','国家行动'],['result','相关结果'],['ended','结束']].map(([kind,label])=>`<span class="${item.milestones?.[kind]!==undefined?'reached':''}">${label}<small>${item.milestones?.[kind]!==undefined?'第 '+item.milestones[kind]+' 月':'待观察'}</small></span>`).join('')}</div>`;
+  return `<div class="situation-progress"><i style="width:${Math.round(item.progress*100)}%"></i></div><p class="situation-muted">第 ${item.start_day} 月开始 · ${item.status==='active'?`已持续 ${item.elapsed} 月，剩余 ${item.remaining_days} 月`:`第 ${item.ended_day} 月结束 · ${esc(item.end_reason)}`}</p><div class="situation-milestones">${[['intervention','施加'],['action','国家行动'],['result','相关结果'],['ended','结束']].map(([kind,label])=>`<span class="${item.milestones?.[kind]!==undefined?'reached':''}">${label}<small>${item.milestones?.[kind]!==undefined?'第 '+item.milestones[kind]+' 月':'待观察'}</small></span>`).join('')}</div>`;
 }
 function effectDescription(spec,intensity=2){
   const strength={1:.5,2:1,3:1.5}[intensity]||1;
@@ -117,10 +114,10 @@ function renderSituationDetail(){
   if(!item||item.id!==ui.focus){host.innerHTML='<p>正在读取事态记录…</p>';return;}
   const previousScroll=host.scrollTop,dataOpen=!!host.querySelector('.situation-data-fold[open]');
   const spec=ui.presets.find(p=>p.id===item.preset_id);
-  const heading=`<div class="situation-title-line"><span>${esc(item.category)} / ${esc(item.stage)}</span><span>唯一焦点</span></div><h2>${esc(item.name)}</h2><p>${esc(item.country_name)}${item.partner_id?' ↔ '+esc(situationName(item.partner_id)):''}</p>${situationProgress(item)}<nav class="situation-detail-tabs" aria-label="所选事态详情"><button data-sit-tab="overview" class="${ui.detailTab==='overview'?'on':''}">概况</button><button data-sit-tab="history" class="${ui.detailTab==='history'?'on':''}">发展记录</button><button data-sit-tab="adjust" class="${ui.detailTab==='adjust'?'on':''}" ${item.status==='ended'?'disabled':''}>调整</button></nav>`;
+  const heading=`<div class="situation-title-line"><span>${esc(item.category)} / ${esc(item.stage)}</span><span>唯一焦点</span></div><h2>${esc(item.name)} · ${esc(item.country_name)}${item.partner_id?' ↔ '+esc(situationName(item.partner_id)):''}</h2>${situationProgress(item)}<nav class="situation-detail-tabs" aria-label="所选事态详情"><button data-sit-tab="overview" class="${ui.detailTab==='overview'?'on':''}">概况</button><button data-sit-tab="history" class="${ui.detailTab==='history'?'on':''}">发展记录</button><button data-sit-tab="adjust" class="${ui.detailTab==='adjust'?'on':''}" ${item.status==='ended'?'disabled':''}>调整</button></nav>`;
   let content='';
   if(ui.detailTab==='history'){
-    content=`<p class="situation-muted">记录覆盖期间相关国家的行动；相关不代表都由本事态引起。表态与已执行命令分别标记。</p><ol class="situation-history">${item.history.slice().reverse().map(row=>`<li data-kind="${row.kind}"><small>第 ${row.source_day??row.day} 月 · ${SITUATION_KIND_NAMES[row.kind]||row.kind}${row.country_id?' · '+esc(situationName(row.country_id)):''}</small>${row.kind==='statement'?`<blockquote>“${esc(row.text)}”</blockquote>`:`<p>${esc(row.text)}</p>`}${row.source_sequence?`<span class="situation-evidence">${row.kind==='statement'?'原始表态':'世界记录'} #${row.source_sequence}</span>`:''}</li>`).join('')}</ol>`;
+    content=`<p class="situation-muted">记录覆盖期间相关国家的行动；相关不代表都由本事态引起。表态与已执行命令分别标记。</p><ol class="situation-history">${item.history.slice().reverse().map(row=>`<li data-kind="${row.kind}"><small>第 ${row.source_day??row.day} 月 · ${SITUATION_KIND_NAMES[row.kind]||row.kind}${row.country_id?' · '+esc(situationName(row.country_id)):''}</small>${row.kind==='statement'?`<blockquote>“${esc(responseText(row))}”</blockquote>`:`<p>${esc(responseText(row))}</p>`}${row.source_sequence?`<span class="situation-evidence">${row.kind==='statement'?'表态记录':'世界记录'} #${row.source_sequence}</span>`:''}</li>`).join('')}</ol>`;
   }else if(ui.detailTab==='adjust'&&item.status==='active'){
     content=`<p>调整只影响之后的演进。此前的资源消耗、人口变化、外交与建设结果会保留。</p><form id="situationAdjustForm" class="situation-form"><label>事件强度<select name="intensity">${[1,2,3].map((n,i)=>`<option value="${n}" ${n===item.intensity?'selected':''}>${['轻微','适中','强烈'][i]}</option>`).join('')}</select></label><label>剩余时间（游戏月）<input name="remaining_months" type="number" min="1" max="24" step="1" value="${item.remaining_days}" required></label><div class="situation-effect-preview" id="situationEffectPreview">${spec?esc(effectDescription(spec,item.intensity)):''}</div><button class="primary" type="submit" ${ui.busy?'disabled':''}>保存调整</button></form><p id="situationFormMessage" class="situation-result-message" aria-live="polite"></p><h3>提前结束</h3><p class="situation-muted">立即停止持续影响，并将目前结果收入编年。</p>${ui.ending?'<div class="situation-confirm"><p>结束这个事态？已经产生的结果将保留。</p><button class="situation-danger" data-sit-action="end-confirm">确认结束</button><button data-sit-action="end-cancel">继续演进</button></div>':'<button class="situation-danger" data-sit-action="end">提前结束此事态</button>'}`;
   }else{
@@ -128,10 +125,10 @@ function renderSituationDetail(){
     content=`${spec?`<div class="situation-effect-preview">${esc(effectDescription(spec,item.intensity))}</div>`:''}<div class="situation-detail-actions"><button data-sit-action="locate">定位影响国家</button><button data-sit-action="unfocus">取消焦点</button></div>${item.chronicle?`<h3>这段历史</h3><div class="situation-chronicle">${esc(item.chronicle)}</div>`:''}<h3>事态前后 · 世界实况</h3>${item.current?`<table class="situation-metrics"><thead><tr><th>指标</th><th>开始时</th><th>${item.status==='ended'?'结束时':'现在'}</th><th>净变化</th></tr></thead><tbody>${keys.map(([key,label])=>`<tr><td>${label}</td><td>${fmtNum(first[key]||0,key==='population'?0:1)}</td><td>${fmtNum(now[key]||0,key==='population'?0:1)}</td><td>${signedValue((now[key]||0)-(first[key]||0))}</td></tr>`).join('')}</tbody></table>`:'<p>目标国家已退出世界。</p>'}<p class="situation-muted">这些净变化包含同期其他因素。下列直接影响单独记账。</p><div class="situation-ledger">${Object.entries(item.totals).map(([key,value])=>`${SITUATION_EFFECT_NAMES[key]}累计直接影响：${signedValue(value)}${['food','tax'].includes(key)?' 单位':key==='construction'?' 工程进度点':key==='research'?' 基础研究点':''}`).join('<br>')||'尚未发生每月结算。'}</div><h3>相关国家如何回应</h3>${item.participants.map(id=>{
       const action=item.history.filter(row=>row.country_id===id&&['action','result'].includes(row.kind)).at(-1);
       const quote=item.history.filter(row=>row.country_id===id&&row.kind==='statement').at(-1);
-      return `<section class="situation-country-response"><strong>${esc(situationName(id))}</strong><p>${action?`已记录：${esc(action.text)}`:STATE.player_country===id?'由玩家执政，等待玩家下令。':'尚无新的相关行动；世界仍在演进。'}</p>${quote?`<blockquote>“${esc(quote.text)}”</blockquote><span class="situation-evidence">第 ${quote.source_day??quote.day} 月 · 决策理由 / 公开表态</span>`:'<span class="situation-evidence">尚无新的决策理由或公开表态。</span>'}</section>`;
+      return `<section class="situation-country-response"><strong>${esc(situationName(id))}</strong><p>${action?`已记录：${esc(responseText(action))}`:STATE.player_country===id?'由玩家执政，等待玩家下令。':'尚无新的相关行动；世界仍在演进。'}</p>${quote?`<blockquote>“${esc(responseText(quote))}”</blockquote><span class="situation-evidence">第 ${quote.source_day??quote.day} 月 · 决策理由 / 公开表态</span>`:'<span class="situation-evidence">尚无新的决策理由或公开表态。</span>'}</section>`;
     }).join('')}`;
   }
-  host.innerHTML=heading+content;
+  host.innerHTML=(ui.detailTab==='overview'?sceneArt(item.category,item.name):'')+heading+content;
   if(item.status==='ended'){
     const effect=host.querySelector('.situation-effect-preview');
     if(effect)effect.textContent='最后设置：'+effect.textContent+'（持续影响已停止）';
@@ -194,12 +191,18 @@ async function refreshSituations(){
 function locateSituation(){
   const item=focusedSituation();if(!item)return;
   const country=STATE.countries[item.country_id];const center=country?.cities?.[0]?.center;if(!center){showToast('目标国家已退出世界',true);return;}
+  realmOverview=false;
+  zoom=Math.min(8,Math.max(zoom,11/fitScale));
   const scale=fitScale*zoom;let left=0;
   const panel=!$('situationDetail').hidden?$('situationDetail'):!$('situationHub').hidden?$('situationHub'):null;
-  if(panel&&innerWidth>600)left=panel.getBoundingClientRect().right-mapPanel.getBoundingClientRect().left+12;
-  panX=(left+mapPanel.clientWidth)/2-baseOffX-cx(center)*scale;
-  panY=mapPanel.clientHeight*.56-baseOffY-cy(center)*scale;
-  constrainMapView(left,50,mapPanel.clientWidth,mapPanel.clientHeight-48);render(true);
+  const wide=innerWidth>960;
+  if(wide)left=$('situationHub').offsetWidth+18;
+  const right=mapPanel.clientWidth-(wide?$('situationDetail').offsetWidth+18:0);
+  const height=mapPanel.clientHeight;
+  const bottom=wide?height-48:panel?.dataset.size==='peek'?height-205:height*.48-57;
+  panX=(left+right)/2-baseOffX-cx(center)*scale;
+  panY=Math.max(90,bottom*.54)-baseOffY-cy(center)*scale;
+  constrainMapView(left,50,right,Math.max(120,bottom));render(true);
 }
 function drawSituationOverlay(scale){
   const item=focusedSituation();if(!item||!STATE?.countries[item.country_id])return;
@@ -208,6 +211,12 @@ function drawSituationOverlay(scale){
   for(const coord of c.tiles||[]){hexPath(cx(coord),cy(coord),.94);ctx.fill();}
   ctx.globalAlpha=.95;ctx.strokeStyle='#f2cf83';ctx.lineWidth=1.6/scale;ctx.setLineDash([4/scale,4/scale]);
   ctx.beginPath();ctx.arc(cx(capital),cy(capital),1.05,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+  if(item.status==='active'){
+    const phase=(STATE.paused||matchMedia('(prefers-reduced-motion: reduce)').matches) ? .35 : (livingPhase*.55)%1;
+    ctx.globalAlpha=.72*(1-phase);ctx.lineWidth=2/scale;
+    ctx.beginPath();ctx.arc(cx(capital),cy(capital),1.5+phase*2.4,0,Math.PI*2);ctx.stroke();
+    ctx.globalAlpha=.95;
+  }
   if(item.partner_id){const partner=STATE.countries[item.partner_id]?.cities?.[0]?.center;if(partner){ctx.beginPath();ctx.moveTo(cx(capital),cy(capital));ctx.lineTo(cx(partner),cy(partner));ctx.stroke();}}
   ctx.restore();
 }

@@ -132,6 +132,10 @@ def test_log_only_records_events_after_creation_and_separates_statements(story_s
     assert len([row for row in history if row["kind"] == "action"]) == 1
     assert len([row for row in history if row["kind"] == "statement"]) == 1
     assert state.situations[item["id"]]["action_count"] == 1
+    summary = sit.snapshot(state, state.situations[item["id"]])
+    assert summary["latest_response"]["kind"] == "action"
+    assert "重农" in summary["latest_response"]["text"]
+    assert "history" not in summary
     count = len(history)
     sit.capture(state)
     assert len(history) == count

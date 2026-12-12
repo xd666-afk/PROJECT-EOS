@@ -64,7 +64,7 @@ function renderChronicle(data) {
       `<dt>${esc(chronicleMetrics[key] || key)}</dt><dd>${esc(chronicleMetric(value, metricLabels))}</dd>`).join('');
     return `${heading}<details class="chronicle-record ${fact.importance}" ${index === 0 ? 'open' : ''}>
       <summary><time>${esc(entry.date_label)}</time><small>${chronicleImportance[fact.importance]}</small><strong>${esc(entry.title)}</strong></summary>
-      <p>${esc(entry.body)}</p>
+      ${sceneArt(fact.category,entry.title)}<p>${esc(stageText(entry.body))}</p>
       <p class="chronicle-epilogue">${esc(entry.epilogue)}</p>
       <details class="chronicle-facts"><summary>事实依据</summary>
         <p>${esc(fact.actors.join('、'))}${entry.links.event_sequence ? ' · 日志 #' + entry.links.event_sequence : ''}</p>

@@ -29,7 +29,8 @@ PRESETS = {
     "friction": preset("外交摩擦", "外交关系", "diplomacy", "持续恶化指定两国关系，不会直接强制宣战。", {"relation": -1}, bilateral=True),
 }
 INTENSITIES = {1: ("轻微", .5), 2: ("适中", 1), 3: ("强烈", 1.5)}
-ACTION_NAMES = {"BUILD": "下达建设命令", "BUILD_ROAD_ROUTE": "规划道路施工", "PRIORITIZE_PROJECT": "置顶建设工程",
+ACTION_NAMES = {"CLAIM_BORDER": "扩展城市辖区", "SET_CITY_PLAN": "调整城区规划",
+                "TRIGGER_SECESSION": "宣布独立", "BUILD": "下达建设命令", "BUILD_ROAD_ROUTE": "规划道路施工", "PRIORITIZE_PROJECT": "置顶建设工程",
                 "PAUSE_PROJECT": "暂停建设工程", "RESUME_PROJECT": "恢复建设工程", "CANCEL_PROJECT": "取消建设工程",
                 "UPGRADE_ROAD": "升级道路等级", "ALLOCATE_WORKERS": "调整劳动力",
                 "SET_POLICY": "调整国家政策", "SET_TAX": "调整税率", "SET_RESEARCH": "选择研究方向",
@@ -320,6 +321,8 @@ def snapshot(state, item, detailed=False):
                   progress=min(1., elapsed / duration) if item["status"] == "active" else 1.,
                   stage="已结束" if item["status"] != "active" else "已有相关结果" if "result" in item.get("milestones", {}) else "国家已有行动" if item["action_count"] else "影响持续" if elapsed else "刚刚施加",
                   latest=item["history"][-1] if item["history"] else None,
+                  latest_response=next((deepcopy(row) for row in reversed(item["history"])
+                                        if row["kind"] in {"action", "statement", "result"}), None),
                   current=metrics(state, item) if item["status"] == "active" else item["final"])
     if detailed:
         result["history"] = deepcopy(item["history"])
