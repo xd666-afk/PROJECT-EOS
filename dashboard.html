@@ -1854,7 +1854,9 @@ function drawSatelliteControlLabels(scale,owners,occupied=[]){
     const ax=baseOffX+panX+cx(region.anchor)*scale,sy=baseOffY+panY+cy(region.anchor)*scale;
     if(ax<0||ax>w||sy<0||sy>h)continue;
     const sx=Math.min(w-width/2-4,Math.max(width/2+4,ax));
-    const offsets=realmOverview||scale<6?[-35,-64,18,47,-93,76]:[-35];
+    const town=mapMode==='satellite'&&STATE?settlements.bounds(region.id+'-C1'):null;
+    const above=town?Math.min(-35,(town.top+1)*scale-totalH-6):-35;
+    const offsets=realmOverview||scale<6?[-35,-64,18,47,-93,76]:[above];
     let box;
     for(const offset of offsets){
       const top=sy+offset-scale;
@@ -2491,7 +2493,7 @@ function prepareAtlas(world){
   }
   cartography.paint(world,base,resolution,new Set([...lakes,...riverTileSet]));
   cartography.contours(painter,shore,riverRim,lakeRim,riverBody);
-  return {base,resolution,depths,colors,shore,rows,grid,lakeBody,lakeRim,riverBody,riverRim,staticOwners:Object.fromEntries(
+  return {base,resolution,riverTileSet,lakes,depths,colors,shore,rows,grid,lakeBody,lakeRim,riverBody,riverRim,staticOwners:Object.fromEntries(
     world.tiles.filter(t=>t[4]).map(t=>[tileKey(t[0],t[1]),t[4]]))};
 }
 function traceAtlasHex(path,x,y,radius){
@@ -2920,7 +2922,8 @@ const compactPopulation=new Intl.NumberFormat('en',{notation:'compact',maximumFr
 function drawCityBanner(city,cid,scale,occupied){
   const capital=city.city_id===cid+'-C1',ledger=city.siege;
   if(!capital&&!ledger&&scale<7)return;
-  const x=cx(city.center),y=cy(city.center)+Math.max(.66,8/scale),px=1/scale;
+  const town=mapMode==='satellite'?settlements.bounds(city.city_id):null;
+  const x=cx(city.center),y=cy(city.center)+Math.max(town?town.bottom+.09:.66,8/scale),px=1/scale;
   const population=compactPopulation.format(city.population||0).toLowerCase();
   const crown=capital?12:0;
   const flag=capital?flagCanvas(countryFlag(cid)):null,flagSpace=flag?19:0;
@@ -3057,6 +3060,7 @@ function render(force=false){
     drawSatelliteTerritories(scale,owners);
   }
   if(mapMode!=='resources')drawRoadNetwork(scale,mapMode==='routes'||mapMode==='satellite');
+  if(STATE&&mapMode==='satellite')settlements.draw(owners,vx0,vy0,vx1,vy1);
   if(mapMode==='routes'||mapMode==='logistics')drawTradeLinks(scale);
   if(mapMode==='logistics')drawLogisticsNetwork(scale);
   drawOrderPreview(scale);
@@ -3083,7 +3087,7 @@ function render(force=false){
     for(const [cid,c] of Object.entries(STATE.countries)){
       for(const city of c.cities||[]){
         cityBanners.push({city,cid});
-        if(city.city_id===`${cid}-C1`)continue;
+        if(mapMode==='satellite'||city.city_id===`${cid}-C1`)continue;
         const x=cx(city.center),y=cy(city.center),cityImage=ICONS.city_center;
         if(cityImage&&cityImage.complete&&cityImage.naturalWidth){
           ctx.drawImage(cityImage,x-.36,y-.36,.72,.72);
@@ -3101,7 +3105,7 @@ function render(force=false){
   }
   if(livingMapEnabled&&STATE)mapMotion.sync(STATE);
   drawLivingMap(scale);
-  for(const p of livePolities()){
+  if(!STATE||mapMode!=='satellite')for(const p of livePolities()){
     const c=p.capital,x=cx([c.col,c.row]),y=cy([c.col,c.row]),palace=ICONS.palace;
     if(palace&&palace.complete&&palace.naturalWidth){
       ctx.drawImage(palace,x-.58,y-.58,1.16,1.16);
@@ -7613,6 +7617,7 @@ async function boot(){
 <script src="/assets/ui/chronicle.js"></script>
 <script src="/assets/ui/situations.js"></script>
 <script src="/assets/ui/relief.js"></script>
+<script src="/assets/ui/settlements.js"></script>
 <script src="/assets/ui/map_motion.js"></script>
 <script src="/assets/ui/stage.js"></script>
 <script>boot();</script>

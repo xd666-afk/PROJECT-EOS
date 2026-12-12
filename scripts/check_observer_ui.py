@@ -25,6 +25,25 @@ def check(page, url):
     page.keyboard.press("Escape")
     page.click("#continueBtn")
     page.wait_for_function("gameLoaded && STATE?.paused && realmLabels.length")
+    # Compare the same settlement on cloned snapshots, leaving the save intact.
+    assert page.evaluate("""() => {
+        const original=STATE;
+        function grow(population, isolate=false){
+            STATE=structuredClone(original);
+            const city=Object.values(STATE.countries).flatMap(c=>c.cities)[0];
+            city.population=population;
+            if(isolate)for(const t of city.tiles_detail)t.water=true;
+            render(true);
+            return {...settlements.bounds(city.city_id)};
+        }
+        try{
+            const village=grow(1500),town=grow(35000);
+            const stable=village.lots===town.lots && village.count<town.count;
+            const cached=town.canvas===grow(35000).canvas;
+            const island=grow(90000,true);
+            return stable && cached && island.lots.every(p=>Math.hypot(p.a,p.b)<1.002);
+        }finally{STATE=original;render(true);}
+    }""")
     # A satellite repaint must preserve tile picking and the data layers.
     assert page.evaluate("""() => {
         const rect=canvas.getBoundingClientRect(), original=mapMode;
