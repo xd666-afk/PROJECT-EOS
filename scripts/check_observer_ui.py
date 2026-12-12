@@ -40,6 +40,21 @@ def check(page, url):
             const village=grow(1500),town=grow(35000);
             const stable=village.lots===town.lots && village.count<town.count;
             const cached=town.canvas===grow(35000).canvas;
+            const country=Object.values(STATE.countries).find(c=>c.cities?.length);
+            const city=country.cities[0],snapshot=STATE;
+            function epoch(index,known){
+                STATE=structuredClone(snapshot);
+                const c=Object.values(STATE.countries).find(c=>c.cities?.length);
+                c.era={index};c.research.known=known;
+                render(true);
+                return {...settlements.bounds(city.city_id)};
+            }
+            const early=epoch(2,[]),steam=epoch(7,['steam_power']),modern=epoch(8,['steam_power']);
+            if(early.age!==0||early.stacks.length||steam.age!==4||modern.age!==5||
+               early.canvas===steam.canvas||early.lots!==modern.lots)return false;
+            const cell=(col,row)=>({col,row,kind:'road'});
+            const chains=roadChainsFromCells([cell(0,0),cell(1,0),cell(0,1)]);
+            if(chains.reduce((n,c)=>n+c.chain.length-1,0)!==2)return false;
             const island=grow(90000,true);
             return stable && cached && island.lots.every(p=>Math.hypot(p.a,p.b)<1.002);
         }finally{STATE=original;render(true);}

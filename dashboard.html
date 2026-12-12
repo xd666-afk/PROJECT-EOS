@@ -2003,8 +2003,27 @@ function roadChainsFromCells(cells){
   const map=new Map();
   for(const cell of cells)map.set(cell.col+','+cell.row,cell);
   if(!map.size)return [];
-  const adj=cell=>hexNeighbors(cell.col,cell.row)
-    .map(([x,y])=>map.get(x+','+y)).filter(Boolean);
+  const links=new Map();
+  for(const cell of map.values())links.set(cell,new Set(hexNeighbors(cell.col,cell.row)
+    .map(([x,y])=>map.get(x+','+y)).filter(Boolean)));
+  // Touching hexes can form triangles even along a single through road.
+  // Keep direct approaches to hubs and discard only redundant shortcuts.
+  const hubs=[...map.values()].sort((a,b)=>links.get(b).size-links.get(a).size);
+  for(const hub of hubs){
+    const neighbors=[...links.get(hub)];
+    if(hub.kind==='bridge'){
+      if(neighbors.length===2&&links.get(neighbors[0]).has(neighbors[1])){
+        for(const n of neighbors)links.get(n).delete(hub);
+        links.get(hub).clear();
+      }
+      continue;
+    }
+    for(const a of neighbors)for(const b of neighbors){
+      if(a===b||a.kind==='bridge'||b.kind==='bridge')continue;
+      links.get(a).delete(b);links.get(b).delete(a);
+    }
+  }
+  const adj=cell=>[...links.get(cell)];
   const degree=new Map();
   for(const cell of map.values())degree.set(cell.col+','+cell.row,adj(cell).length);
   const used=new Set();
@@ -2065,7 +2084,22 @@ function roadSeed(cells,owner){
   return seed>>>0;
 }
 function smoothRoadPath(cells,owner){
-  let pts=cells.map(cell=>[cx([cell.col,cell.row]),cy([cell.col,cell.row])]);
+  // Keep junctions fixed. Inside each intermediate hex, bend toward the
+  // gentler flank and away from water. Bridge decks stay on the centerline.
+  let pts=cells.map(({col,row,kind},i)=>{
+    const x=cx([col,row]),y=cy([col,row]);
+    if(!i||i===cells.length-1||kind==='bridge')return [x,y];
+    let dx=0,dy=0;
+    for(const p of hexNeighbors(col,row)){
+      const t=getTile(...p);
+      if(!t)continue;
+      const weight=!t[2]||t[5]||t[11]||t[3]==='lake'?1:
+        Math.min(1,Math.abs(t[7]-getTile(col,row)[7])/900);
+      dx+=(x-cx(p))*weight;dy+=(y-cy(p))*weight;
+    }
+    const k=.21/Math.max(2.5,Math.hypot(dx,dy));
+    return [x+dx*k,y+dy*k];
+  });
   pts=pts.filter((point,index)=>index===0||Math.hypot(point[0]-pts[index-1][0],point[1]-pts[index-1][1])>1e-5);
   if(pts.length<2)return pts;
   for(let pass=0;pass<3;pass++){
@@ -2086,8 +2120,8 @@ function smoothRoadPath(cells,owner){
   if(total<.2)return pts;
   const seed=roadSeed(cells,owner);
   const amplitudeScale=.82+.36*roadHash01(seed,101);
-  const amplitude=Math.min(.46,(.16+total*.006)*amplitudeScale);
-  const step=Math.max(.18,total/220);
+  const amplitude=cells.some(c=>c.kind==='bridge')?0:Math.min(.31,(.16+total*.006)*amplitudeScale);
+  const step=Math.max(.12,total/320);
   const count=Math.max(2,Math.ceil(total/step));
   const samples=[];
   let cursor=0;
@@ -2110,8 +2144,8 @@ function smoothRoadPath(cells,owner){
     tx/=norm;ty/=norm;
     const envelope=Math.pow(Math.sin(Math.PI*Math.min(1,Math.max(0,point[0]/total))),.55);
     const low=roadValueNoise(seed,point[0]/9.4+.37)*2-1;
-    const mid=roadValueNoise(seed^0x9e3779b9,point[0]/4.15+1.73)*2-1;
-    const offset=amplitude*envelope*(low*.72+mid*.28);
+    const mid=roadValueNoise(seed^0x9e3779b9,point[0]/1.34+1.73)*2-1;
+    const offset=amplitude*envelope*(low*.52+mid*.48);
     curved.push([point[1]-ty*offset,point[2]+tx*offset]);
   }
   curved[0]=[pts[0][0],pts[0][1]];
@@ -2130,24 +2164,87 @@ function roadTier(cell){
   return ROAD_TIERS[level]||(Number(level)>=3?3:Number(level)>=2?2:1);
 }
 let roadPaintCache={world:null,state:null,paths:[]};
+// Use the same world-space curves for the carriageways and building setbacks.
+function paintRoadSurface(scale){
+  const {paths,edges,grit,bridges}=roadPaintCache;
+  ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+  function pass(path,width,color,dash=[]){
+    ctx.setLineDash(dash);ctx.strokeStyle=color;ctx.lineWidth=width*.82;ctx.stroke(path);
+  }
+  for(const path of paths)pass(path,.31,'#5b472522');
+  for(const path of paths)pass(path,.235,'#49311c32');
+  for(const path of paths)pass(path,.18,'#64442b99');
+  const [earth,stone,rail]=paths;
+  pass(earth,.146,'#be935e');
+  pass(earth,.114,'#e1bc83');
+  pass(earth,.078,'#b58954');
+  pass(earth,.047,'#d9ad72');
+  pass(earth,.025,'#ab8b53',[.14,.06,.28,.08]);
+  pass(stone,.166,'#655646');
+  pass(stone,.139,'#b3a388');
+  ctx.lineCap='butt';
+  pass(stone,.128,'#6e614f99',[.011,.082]);
+  pass(stone,.012,'#978569');
+  pass(rail,.17,'#65584c');
+  pass(rail,.155,'#b39672',[.038,.051]);
+  pass(rail,.108,'#29292a');
+  pass(rail,.094,'#ddd6c2');
+  pass(rail,.062,'#463b32');
+  pass(rail,.054,'#927254',[.038,.051]);
+  if(scale>=24){
+    ctx.fillStyle='#59412675';ctx.fill(grit);
+    ctx.fillStyle='#f5db9899';ctx.fill(edges);
+  }
+  // Add decking only across mapped water cells with an existing road.
+  if(bridges){
+    ctx.save();ctx.clip(bridges);
+    for(const path of paths){
+      pass(path,.268,'#3b3025');pass(path,.224,'#e4be83');
+      pass(path,.186,'#624431');pass(path,.18,'#a87d51',[.061,.014]);
+    }
+    pass(rail,.118,'#363432');pass(rail,.094,'#ded6bd');pass(rail,.062,'#614838');
+    ctx.restore();
+  }
+  ctx.restore();
+}
 function roadPaintPaths(){
   if(roadPaintCache.world===WORLD&&roadPaintCache.state===STATE)return roadPaintCache.paths;
-  const paths=roadPaint.map(()=>new Path2D());
-  for(const {owner,chain} of roadChainsFromCells(roadEntityCells())){
+  const cells=roadEntityCells();
+  const key=cells.map(c=>[c.col,c.row,c.owner,roadTier(c),c.kind].join(',')).join('|');
+  if(roadPaintCache.world===WORLD&&roadPaintCache.key===key){
+    roadPaintCache.state=STATE;return roadPaintCache.paths;
+  }
+  const paths=roadPaint.map(()=>new Path2D()),edges=new Path2D(),grit=new Path2D();
+  let bridges=null;
+  for(const c of cells){
+    if(c.kind==='bridge'||atlas?.riverTileSet.has(tileKey(c.col,c.row))){
+      const p=[c.col,c.row];traceAtlasHex(bridges??=new Path2D(),cx(p),cy(p),1.04);
+    }
+  }
+  for(const {owner,chain} of roadChainsFromCells(cells)){
     let start=0,tier=roadTier(chain[0]);
     for(let end=1;end<chain.length;end++){
       const next=roadTier(chain[end]);
       if(next===tier&&end<chain.length-1)continue;
       const points=smoothRoadPath(chain.slice(start,end+1),owner);
       points.forEach(([x,y],i)=>i?paths[tier-1].lineTo(x,y):paths[tier-1].moveTo(x,y));
+      const seed=roadSeed(chain,owner);
+      for(let i=1;i<points.length;i++){
+        const [x,y]=points[i],[u,v]=points[i-1],len=Math.hypot(x-u,y-v)||1;
+        const offset=(roadHash01(seed,i)>.5?1:-1)*(.078+.045*roadHash01(seed,i+99));
+        const a=x-(y-v)*offset/len,b=y+(x-u)*offset/len;
+        edges.rect(a,b,.024,.016);grit.rect(a+.012,b+.016,.029,.019);
+        if(tier===1)grit.rect(x+.038,y-.025,.012,.012);
+      }
       start=end;tier=next;
     }
   }
-  roadPaintCache={world:WORLD,state:STATE,paths};
+  roadPaintCache={world:WORLD,state:STATE,paths,edges,grit,bridges,key};
   return paths;
 }
 function drawRoadNetwork(scale,strong=false){
   const paths=roadPaintPaths(),boost=strong?1.12:1;
+  if(mapMode==='satellite'&&scale>=16)return paintRoadSurface(scale);
   ctx.save();ctx.lineJoin='round';
   paths.forEach((path,i)=>{
     const paint=roadPaint[i];
